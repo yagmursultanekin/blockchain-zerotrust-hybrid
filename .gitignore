@@ -1,0 +1,27 @@
+# --- GIZLI DOSYALAR (asla GitHub'a gitmemeli) ---
+.env
+.env.*
+*.key
+*.pem
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# --- Foundry / Anvil ---
+out/
+cache/
+broadcast/
+
+# --- Editor / isletim sistemi ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
