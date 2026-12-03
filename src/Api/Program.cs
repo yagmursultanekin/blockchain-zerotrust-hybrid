@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -5,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using ZeroTrust.Api.Data;
 using ZeroTrust.Api.Models;
+using ZeroTrust.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,25 +49,43 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(jwtKey)),
             ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30)
+            ClockSkew = TimeSpan.FromSeconds(30),
+            RoleClaimType = ClaimTypes.Role
         };
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<TokenService>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Roller yoksa olusturulur
 using (var scope = app.Services.CreateScope())
 {
+    // Roller yoksa olusturulur
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     foreach (var role in new[] { Roles.StandartKullanici, Roles.SistemYoneticisi })
     {
         if (!await roleManager.RoleExistsAsync(role))
         {
             await roleManager.CreateAsync(new IdentityRole(role));
+        }
+    }
+
+    // Ilk yonetici hesabi: bilgiler yalnizca user-secrets'ten okunur, kodda/repoda yoktur
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var adminEmail = app.Configuration["Seed:AdminEmail"];
+    var adminPassword = app.Configuration["Seed:AdminPassword"];
+    if (!string.IsNullOrEmpty(adminEmail)
+        && !string.IsNullOrEmpty(adminPassword)
+        && await userManager.FindByEmailAsync(adminEmail) is null)
+    {
+        var admin = new IdentityUser { UserName = adminEmail, Email = adminEmail, EmailConfirmed = true };
+        var created = await userManager.CreateAsync(admin, adminPassword);
+        if (created.Succeeded)
+        {
+            await userManager.AddToRoleAsync(admin, Roles.SistemYoneticisi);
         }
     }
 }
