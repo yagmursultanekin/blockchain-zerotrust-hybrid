@@ -3,4 +3,7 @@
   <Folder Name="/src/Api/">
     <Project Path="src/Api/ZeroTrust.Api.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZeroTrust.Api.Tests/ZeroTrust.Api.Tests.csproj" />
+  </Folder>
 </Solution>
