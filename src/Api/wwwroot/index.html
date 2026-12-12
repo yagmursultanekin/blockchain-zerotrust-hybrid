@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zero Trust Veri Bütünlüğü</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>Zero Trust Veri Bütünlüğü</h1>
+
+    <section id="login-view" class="card">
+      <h2>Giriş</h2>
+      <form id="login-form" autocomplete="off">
+        <label>E-posta
+          <input name="email" type="email" required>
+        </label>
+        <label>Parola
+          <input name="password" type="password" required>
+        </label>
+        <button type="submit">Giriş Yap</button>
+        <p id="error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="app-view" class="card" hidden>
+      <h2>Hoş geldin</h2>
+      <p>Kullanıcı: <strong id="who"></strong></p>
+      <p>Rol: <strong id="roles"></strong></p>
+      <button id="logout" type="button">Çıkış</button>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
