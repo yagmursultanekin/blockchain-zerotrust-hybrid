@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZeroTrust.Api.Data;
 using ZeroTrust.Api.Models;
+using ZeroTrust.Api.Services;
 
 namespace ZeroTrust.Api.Controllers;
 
@@ -12,10 +13,20 @@ namespace ZeroTrust.Api.Controllers;
 public class KayitlarController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly HashService _hash;
+    private readonly ChainService _chain;
+    private readonly ILogger<KayitlarController> _logger;
 
-    public KayitlarController(AppDbContext db)
+    public KayitlarController(
+        AppDbContext db,
+        HashService hash,
+        ChainService chain,
+        ILogger<KayitlarController> logger)
     {
         _db = db;
+        _hash = hash;
+        _chain = chain;
+        _logger = logger;
     }
 
     // UC03: kayitlari sorgular
@@ -30,7 +41,7 @@ public class KayitlarController : ControllerBase
         return Ok(kayitlar.Select(ToDto).ToList());
     }
 
-    // UC01: yeni veri girisi
+    // UC01 + UC02: veri girisi, hash uretimi ve zincire muhurleme
     [HttpPost]
     public async Task<ActionResult<KayitDto>> Create(KayitRequest request)
     {
@@ -44,8 +55,29 @@ public class KayitlarController : ControllerBase
             GuncellemeTarihiUtc = DateTime.UtcNow
         };
 
-        _db.Kayitlar.Add(kayit);
-        await _db.SaveChangesAsync();
+        var hash = _hash.Compute(kayit);
+
+        // Zincire yazilamazsa kayit da olusturulmaz (yarim kayit kalmaz)
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            _db.Kayitlar.Add(kayit);
+            await _db.SaveChangesAsync();
+
+            var (txHash, sealedAt) = await _chain.SealAsync(kayit.Id, hash);
+            kayit.MuhurTx = txHash;
+            kayit.MuhurZamaniUtc = sealedAt;
+            await _db.SaveChangesAsync();
+
+            await tx.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            _logger.LogError(ex, "Muhurleme basarisiz, kayit geri alindi: {KayitId}", kayit.Id);
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { mesaj = "Kayıt zincire mühürlenemedi, kayıt oluşturulmadı." });
+        }
 
         return StatusCode(StatusCodes.Status201Created, ToDto(kayit));
     }
@@ -56,5 +88,7 @@ public class KayitlarController : ControllerBase
         k.Departman,
         k.Tutar,
         k.Surum,
-        DateTime.SpecifyKind(k.GuncellemeTarihiUtc, DateTimeKind.Utc));
+        DateTime.SpecifyKind(k.GuncellemeTarihiUtc, DateTimeKind.Utc),
+        k.MuhurTx,
+        k.MuhurZamaniUtc is null ? null : DateTime.SpecifyKind(k.MuhurZamaniUtc.Value, DateTimeKind.Utc));
 }

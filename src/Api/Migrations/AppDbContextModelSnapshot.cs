@@ -239,6 +239,13 @@ namespace ZeroTrust.Api.Migrations
                     b.Property<DateTime>("GuncellemeTarihiUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("MuhurTx")
+                        .HasMaxLength(66)
+                        .HasColumnType("nvarchar(66)");
+
+                    b.Property<DateTime?>("MuhurZamaniUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Surum")
                         .HasColumnType("int");
 

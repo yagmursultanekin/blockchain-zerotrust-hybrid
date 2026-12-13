@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             e.Property(k => k.Departman).IsRequired().HasMaxLength(100);
             // Hash'te tutar 4 ondalikla yazildigi icin veritabani da 4 ondalik tutar (aksi halde yuvarlama farki hash'i bozar)
             e.Property(k => k.Tutar).HasPrecision(18, 4);
+            e.Property(k => k.MuhurTx).HasMaxLength(66);
         });
     }
 }

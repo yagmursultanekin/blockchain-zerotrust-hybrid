@@ -9,12 +9,23 @@ using ZeroTrust.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+string Require(string key) =>
+    builder.Configuration[key]
+    ?? throw new InvalidOperationException($"{key} ayari bulunamadi (appsettings veya user-secrets).");
+
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default bulunamadi.");
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("Jwt:Key bulunamadi (user-secrets ile tanimlayin).");
+var jwtKey = Require("Jwt:Key");
 
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
+
+// Hash ve zincir servisleri (anahtarlar yalnizca user-secrets'ten okunur)
+builder.Services.AddSingleton(new HashService(Convert.FromBase64String(Require("Hash:Key"))));
+builder.Services.AddSingleton(new ChainService(
+    Require("Chain:RpcUrl"),
+    Require("Chain:HashRegistryAddress"),
+    Require("Chain:WriterPrivateKey").Trim(),
+    builder.Configuration.GetValue("Chain:ChainId", 31337)));
 
 // Kimlik yonetimi: parola ozeti, tuzlama ve hesap kilitleme hazir kutuphaneden gelir (FR08)
 builder.Services.AddIdentityCore<IdentityUser>(o =>

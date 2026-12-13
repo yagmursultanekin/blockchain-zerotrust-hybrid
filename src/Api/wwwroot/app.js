@@ -46,6 +46,22 @@ function cell(text, className) {
   return td;
 }
 
+function sealCell(k) {
+  const td = document.createElement('td');
+  const badge = document.createElement('span');
+  if (k.muhurTx) {
+    badge.className = 'status ok';
+    badge.textContent = 'Mühürlendi';
+    badge.title = 'Zincir işlemi: ' + k.muhurTx;
+  } else {
+    badge.className = 'status pending';
+    badge.textContent = 'Mühürsüz';
+    badge.title = 'Bu kayıt zincire mühürlenmemiş.';
+  }
+  td.append(badge);
+  return td;
+}
+
 function renderRecords(records) {
   recordsBody.replaceChildren();
   emptyEl.hidden = records.length > 0;
@@ -56,7 +72,8 @@ function renderRecords(records) {
       cell(k.departman),
       cell(money.format(k.tutar), 'num'),
       cell(String(k.surum), 'num'),
-      cell(new Date(k.guncellemeTarihiUtc).toLocaleString('tr-TR'))
+      cell(new Date(k.guncellemeTarihiUtc).toLocaleString('tr-TR')),
+      sealCell(k)
     );
     recordsBody.append(tr);
   }
@@ -99,7 +116,7 @@ loginForm.addEventListener('submit', async (e) => {
 
 recordForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  setMessage(recordMsg, '', '');
+  setMessage(recordMsg, 'Zincire mühürleniyor...', '');
 
   const res = await api('/api/kayitlar', {
     method: 'POST',
@@ -112,10 +129,12 @@ recordForm.addEventListener('submit', async (e) => {
 
   if (res.status === 201) {
     recordForm.reset();
-    setMessage(recordMsg, 'Kayıt eklendi.', 'ok');
+    setMessage(recordMsg, 'Kayıt eklendi ve zincire mühürlendi.', 'ok');
     await loadRecords();
   } else if (res.status === 400) {
     setMessage(recordMsg, 'Girilen bilgiler geçersiz, lütfen kontrol edin.', 'error');
+  } else if (res.status === 502) {
+    setMessage(recordMsg, 'Kayıt zincire mühürlenemedi, bu yüzden oluşturulmadı. Blokzincir (Anvil) çalışıyor mu?', 'error');
   } else if (res.status !== 401) {
     setMessage(recordMsg, 'Kayıt eklenemedi.', 'error');
   }

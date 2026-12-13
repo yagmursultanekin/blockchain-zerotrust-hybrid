@@ -22,4 +22,6 @@ public record KayitDto(
     string Departman,
     decimal Tutar,
     int Surum,
-    DateTime GuncellemeTarihiUtc);
+    DateTime GuncellemeTarihiUtc,
+    string? MuhurTx,
+    DateTime? MuhurZamaniUtc);
