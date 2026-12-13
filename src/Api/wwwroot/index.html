@@ -3,33 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zero Trust Veri Bütünlüğü</title>
+  <meta name="description" content="NebulaSeal: blokzincir destekli veri bütünlüğü ve çoklu imza ile Zero Trust ilkelerine dayalı kurumsal veri koruma sistemi.">
+  <title>NebulaSeal | Zero Trust Veri Bütünlüğü</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main>
-    <h1>Zero Trust Veri Bütünlüğü</h1>
 
-    <section id="login-view" class="card">
-      <h2>Giriş</h2>
-      <form id="login-form" autocomplete="off">
-        <label>E-posta
-          <input name="email" type="email" required>
-        </label>
-        <label>Parola
-          <input name="password" type="password" required>
-        </label>
-        <button type="submit">Giriş Yap</button>
-        <p id="error" class="error" role="alert"></p>
-      </form>
+    <section id="login-view" class="login">
+      <div class="hero">
+        <img class="logo" src="logo.svg" alt="" width="88" height="88">
+        <h1 class="brand">NebulaSeal</h1>
+        <p class="tagline">Veriniz değişirse, zincir bilir.</p>
+        <p class="subtitle">Blokzincir destekli veri bütünlüğü ve çoklu imza ile Zero Trust ilkelerine dayalı kurumsal veri koruma.</p>
+        <ul class="chips">
+          <li>Blokzincir mühürü</li>
+          <li>Zero Trust doğrulama</li>
+          <li>3/4 çoklu imza</li>
+        </ul>
+      </div>
+
+      <div class="card glass narrow">
+        <h2>Giriş</h2>
+        <form id="login-form" autocomplete="off">
+          <label for="email">E-posta
+            <input id="email" name="email" type="email" required>
+          </label>
+          <label for="password">Parola
+            <input id="password" name="password" type="password" required>
+          </label>
+          <button type="submit">Giriş Yap</button>
+          <p id="error" class="msg error" role="alert"></p>
+        </form>
+      </div>
     </section>
 
-    <section id="app-view" class="card" hidden>
-      <h2>Hoş geldin</h2>
-      <p>Kullanıcı: <strong id="who"></strong></p>
-      <p>Rol: <strong id="roles"></strong></p>
-      <button id="logout" type="button">Çıkış</button>
-    </section>
+    <div id="app-view" hidden>
+      <header class="topbar glass">
+        <div class="topbar-brand">
+          <img class="logo-sm" src="logo.svg" alt="" width="34" height="34">
+          <span class="brand-sm">NebulaSeal</span>
+        </div>
+        <div class="topbar-user">
+          <strong id="who"></strong>
+          <span id="roles" class="badge"></span>
+          <button id="logout" type="button" class="secondary">Çıkış</button>
+        </div>
+      </header>
+
+      <section class="card glass">
+        <h2>Yeni Kayıt</h2>
+        <form id="record-form" autocomplete="off">
+          <div class="grid">
+            <label for="ad">Ad-Soyad
+              <input id="ad" name="ad" maxlength="200" required>
+            </label>
+            <label for="departman">Departman
+              <input id="departman" name="departman" maxlength="100" required>
+            </label>
+            <label for="tutar">Tutar (₺)
+              <input id="tutar" name="tutar" type="number" min="0" step="0.01" required>
+            </label>
+          </div>
+          <button type="submit">Kaydet</button>
+          <p id="record-msg" class="msg" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card glass">
+        <h2>Kayıtlar</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Ad-Soyad</th>
+                <th scope="col">Departman</th>
+                <th scope="col" class="num">Tutar</th>
+                <th scope="col" class="num">Sürüm</th>
+                <th scope="col">Son Güncelleme</th>
+              </tr>
+            </thead>
+            <tbody id="records-body"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="muted" hidden>Henüz kayıt yok. Yukarıdaki formdan ilk kaydı ekleyin.</p>
+      </section>
+    </div>
+
+    <footer class="footer">NebulaSeal · Lisans tezi prototipi · Yerel test ağı</footer>
   </main>
   <script src="app.js"></script>
 </body>
