@@ -6,6 +6,9 @@ const whoEl = document.getElementById('who');
 const rolesEl = document.getElementById('roles');
 const logoutBtn = document.getElementById('logout');
 const recordForm = document.getElementById('record-form');
+const formTitle = document.getElementById('form-title');
+const submitBtn = document.getElementById('submit-btn');
+const cancelBtn = document.getElementById('cancel-btn');
 const recordMsg = document.getElementById('record-msg');
 const recordsBody = document.getElementById('records-body');
 const emptyEl = document.getElementById('empty');
@@ -18,11 +21,13 @@ const auditEmpty = document.getElementById('audit-empty');
 const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
 const EVENT_LABELS = {
   MUHURLEME: 'Hash mühürlendi',
+  KAYIT_GUNCELLENDI: 'Kayıt güncellendi',
   MANIPULASYON_ALARMI: 'Manipülasyon alarmı',
   BUTUNLUK_YENIDEN_SAGLANDI: 'Bütünlük yeniden sağlandı'
 };
 const EVENT_CLASSES = {
   MUHURLEME: 'status ok',
+  KAYIT_GUNCELLENDI: 'status ok',
   MANIPULASYON_ALARMI: 'status bad',
   BUTUNLUK_YENIDEN_SAGLANDI: 'status pending'
 };
@@ -30,6 +35,7 @@ const REFRESH_MS = 15000;
 
 let isAdmin = false;
 let refreshTimer = null;
+let editing = null;
 
 function show(isLoggedIn) {
   loginView.hidden = isLoggedIn;
@@ -56,8 +62,30 @@ function stopAutoRefresh() {
   }
 }
 
+function startEdit(k) {
+  editing = { id: k.id, surum: k.surum };
+  recordForm.ad.value = k.ad;
+  recordForm.departman.value = k.departman;
+  recordForm.tutar.value = k.tutar;
+  formTitle.textContent = 'Kaydı Düzenle (sürüm ' + k.surum + ')';
+  submitBtn.textContent = 'Güncelle';
+  cancelBtn.hidden = false;
+  setMessage(recordMsg, '', '');
+  recordForm.ad.focus();
+  recordForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function stopEdit() {
+  editing = null;
+  recordForm.reset();
+  formTitle.textContent = 'Yeni Kayıt';
+  submitBtn.textContent = 'Kaydet';
+  cancelBtn.hidden = true;
+}
+
 function endSession(message) {
   stopAutoRefresh();
+  stopEdit();
   sessionStorage.removeItem('token');
   show(false);
   if (message) setMessage(errorBox, message, 'error');
@@ -101,6 +129,20 @@ function statusCell(k) {
   return td;
 }
 
+function actionCell(k) {
+  const td = document.createElement('td');
+  // Yalnızca bütünlüğü doğrulanmış kayıtlar düzenlenebilir
+  if (k.durum === 'Dogrulandi') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'secondary small';
+    btn.textContent = 'Düzenle';
+    btn.addEventListener('click', () => startEdit(k));
+    td.append(btn);
+  }
+  return td;
+}
+
 function renderRecords(records) {
   recordsBody.replaceChildren();
   emptyEl.hidden = records.length > 0;
@@ -122,7 +164,8 @@ function renderRecords(records) {
     tr.append(
       cell(String(k.surum), 'num'),
       cell(new Date(k.guncellemeTarihiUtc).toLocaleString('tr-TR')),
-      statusCell(k)
+      statusCell(k),
+      actionCell(k)
     );
     recordsBody.append(tr);
   }
@@ -227,29 +270,51 @@ loginForm.addEventListener('submit', async (e) => {
 
 recordForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  setMessage(recordMsg, 'Zincire mühürleniyor...', '');
+  const isEdit = editing !== null;
+  setMessage(recordMsg, isEdit ? 'Güncelleniyor ve zincire mühürleniyor...' : 'Zincire mühürleniyor...', '');
 
-  const res = await api('/api/kayitlar', {
-    method: 'POST',
-    body: JSON.stringify({
-      ad: recordForm.ad.value,
-      departman: recordForm.departman.value,
-      tutar: Number(recordForm.tutar.value)
-    })
+  const payload = {
+    ad: recordForm.ad.value,
+    departman: recordForm.departman.value,
+    tutar: Number(recordForm.tutar.value)
+  };
+  if (isEdit) payload.surum = editing.surum;
+
+  const res = await api(isEdit ? '/api/kayitlar/' + editing.id : '/api/kayitlar', {
+    method: isEdit ? 'PUT' : 'POST',
+    body: JSON.stringify(payload)
   });
 
-  if (res.status === 201) {
-    recordForm.reset();
-    setMessage(recordMsg, 'Kayıt eklendi ve zincire mühürlendi.', 'ok');
+  if (res.status === 201 || (isEdit && res.status === 200)) {
+    stopEdit();
+    setMessage(recordMsg,
+      isEdit ? 'Kayıt güncellendi, yeni sürüm zincire mühürlendi.' : 'Kayıt eklendi ve zincire mühürlendi.',
+      'ok');
     await loadRecords();
     await loadAudit();
-  } else if (res.status === 400) {
-    setMessage(recordMsg, 'Girilen bilgiler geçersiz, lütfen kontrol edin.', 'error');
-  } else if (res.status === 502) {
-    setMessage(recordMsg, 'Kayıt zincire mühürlenemedi, bu yüzden oluşturulmadı. Blokzincir (Anvil) çalışıyor mu?', 'error');
-  } else if (res.status !== 401) {
-    setMessage(recordMsg, 'Kayıt eklenemedi.', 'error');
+    return;
   }
+
+  if (res.status === 401) return;
+
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 400) {
+    setMessage(recordMsg, 'Girilen bilgiler geçersiz, lütfen kontrol edin.', 'error');
+  } else if (res.status === 404) {
+    setMessage(recordMsg, 'Kayıt bulunamadı.', 'error');
+  } else if (res.status === 409 || res.status === 503) {
+    setMessage(recordMsg, body.mesaj || 'İşlem yapılamadı.', 'error');
+    await loadRecords();
+  } else if (res.status === 502) {
+    setMessage(recordMsg, body.mesaj || 'Zincire mühürlenemedi, değişiklik yapılmadı. Blokzincir (Anvil) çalışıyor mu?', 'error');
+  } else {
+    setMessage(recordMsg, 'İşlem başarısız.', 'error');
+  }
+});
+
+cancelBtn.addEventListener('click', () => {
+  stopEdit();
+  setMessage(recordMsg, '', '');
 });
 
 logoutBtn.addEventListener('click', () => endSession(''));

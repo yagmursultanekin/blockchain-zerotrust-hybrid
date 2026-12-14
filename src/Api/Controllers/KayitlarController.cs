@@ -114,6 +114,80 @@ public class KayitlarController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ToDto(kayit, Durumlar.Dogrulandi));
     }
 
+    // UC01: mevcut kaydi gunceller; yeni surum yeniden hash'lenip zincire muhurlenir
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<KayitDto>> Update(Guid id, KayitGuncelleRequest request)
+    {
+        var kayit = await _db.Kayitlar.FirstOrDefaultAsync(k => k.Id == id);
+        if (kayit is null)
+        {
+            return NotFound(new { mesaj = "Kayıt bulunamadı." });
+        }
+
+        // Zero Trust: guncellemeden once mevcut kaydin butunlugu dogrulanir
+        string durum;
+        try
+        {
+            durum = await _integrity.VerifyAsync(kayit);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Zincire ulasilamadi; guncelleme icin dogrulama yapilamadi.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { mesaj = "Blokzincire ulaşılamadı. Doğrulama yapılamadığı için güncelleme yapılmadı." });
+        }
+
+        if (durum != Durumlar.Dogrulandi)
+        {
+            return Conflict(new { mesaj = "Kaydın bütünlüğü doğrulanamadığı için güncellenemez." });
+        }
+
+        // Aynı kaydi baska biri degistirdiyse sessizce ezmeyiz
+        if (kayit.Surum != request.Surum)
+        {
+            return Conflict(new { mesaj = "Kayıt bu arada değişmiş. Lütfen sayfayı yenileyip tekrar deneyin." });
+        }
+
+        var oncekiSurum = kayit.Surum;
+        kayit.Ad = request.Ad.Trim();
+        kayit.Departman = request.Departman.Trim();
+        kayit.Tutar = Math.Round(request.Tutar, 4);
+        kayit.Surum = oncekiSurum + 1;
+        kayit.GuncellemeTarihiUtc = DateTime.UtcNow;
+
+        var hash = _hash.Compute(kayit);
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+
+            var (txHash, sealedAt) = await _chain.SealAsync(kayit.Id, hash);
+            kayit.MuhurTx = txHash;
+            kayit.MuhurZamaniUtc = sealedAt;
+
+            _db.DenetimKayitlari.Add(new DenetimKaydi
+            {
+                Olay = DenetimOlaylari.KayitGuncellendi,
+                KayitId = kayit.Id,
+                Kullanici = User.FindFirstValue(ClaimTypes.Email),
+                Detay = $"sürüm {oncekiSurum} -> {kayit.Surum}; tx={txHash}"
+            });
+            await _db.SaveChangesAsync();
+
+            await tx.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            _logger.LogError(ex, "Guncelleme muhurlenemedi, geri alindi: {KayitId}", kayit.Id);
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { mesaj = "Güncelleme zincire mühürlenemedi, değişiklik yapılmadı." });
+        }
+
+        return Ok(ToDto(kayit, Durumlar.Dogrulandi));
+    }
+
     private static KayitDto ToDto(KurumsalKayit k, string durum)
     {
         var bozuk = durum == Durumlar.Bozulmus;

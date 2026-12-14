@@ -14,3 +14,7 @@ tr.tampered td {
 }
 
 .verify-info { margin: 14px 0 0; font-size: 0.9rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+button.small { padding: 6px 14px; font-size: 0.9rem; }

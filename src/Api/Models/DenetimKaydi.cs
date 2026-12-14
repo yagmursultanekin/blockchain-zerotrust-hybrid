@@ -13,6 +13,7 @@ public class DenetimKaydi
 public static class DenetimOlaylari
 {
     public const string Muhurleme = "MUHURLEME";
+    public const string KayitGuncellendi = "KAYIT_GUNCELLENDI";
     public const string ManipulasyonAlarmi = "MANIPULASYON_ALARMI";
     public const string ButunlukYenidenSaglandi = "BUTUNLUK_YENIDEN_SAGLANDI";
 }
