@@ -7,6 +7,7 @@
   <title>NebulaSeal | Zero Trust Veri Bütünlüğü</title>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="durum.css">
 </head>
 <body>
   <main>
@@ -52,11 +53,13 @@
         </div>
       </header>
 
+      <div id="alarm" class="alarm" role="alert" hidden></div>
+
       <section class="card glass">
         <h2>Yeni Kayıt</h2>
         <form id="record-form" autocomplete="off">
           <div class="grid">
-            <label for="ad">Ad-Soyad
+            <label for="ad">Ad
               <input id="ad" name="ad" maxlength="200" required>
             </label>
             <label for="departman">Departman
@@ -77,18 +80,37 @@
           <table>
             <thead>
               <tr>
-                <th scope="col">Ad-Soyad</th>
+                <th scope="col">Ad</th>
                 <th scope="col">Departman</th>
                 <th scope="col" class="num">Tutar</th>
                 <th scope="col" class="num">Sürüm</th>
                 <th scope="col">Son Güncelleme</th>
-                <th scope="col">Mühür</th>
+                <th scope="col">Durum</th>
               </tr>
             </thead>
             <tbody id="records-body"></tbody>
           </table>
         </div>
         <p id="empty" class="muted" hidden>Henüz kayıt yok. Yukarıdaki formdan ilk kaydı ekleyin.</p>
+        <p id="verify-info" class="muted verify-info"></p>
+      </section>
+
+      <section id="audit-card" class="card glass" hidden>
+        <h2>Denetim İzi</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Zaman</th>
+                <th scope="col">Olay</th>
+                <th scope="col">Kullanıcı</th>
+                <th scope="col">Ayrıntı</th>
+              </tr>
+            </thead>
+            <tbody id="audit-body"></tbody>
+          </table>
+        </div>
+        <p id="audit-empty" class="muted" hidden>Henüz denetim kaydı yok.</p>
       </section>
     </div>
 

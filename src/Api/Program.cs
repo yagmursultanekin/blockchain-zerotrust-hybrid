@@ -27,6 +27,10 @@ builder.Services.AddSingleton(new ChainService(
     Require("Chain:WriterPrivateKey").Trim(),
     builder.Configuration.GetValue("Chain:ChainId", 31337)));
 
+// Butunluk dogrulamasi ve arka plan izleyici (FR03, FR04)
+builder.Services.AddScoped<IntegrityService>();
+builder.Services.AddHostedService<IntegrityMonitor>();
+
 // Kimlik yonetimi: parola ozeti, tuzlama ve hesap kilitleme hazir kutuphaneden gelir (FR08)
 builder.Services.AddIdentityCore<IdentityUser>(o =>
     {

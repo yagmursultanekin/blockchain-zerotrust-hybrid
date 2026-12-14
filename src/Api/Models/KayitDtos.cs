@@ -15,13 +15,25 @@ public class KayitRequest
     public decimal Tutar { get; set; }
 }
 
-/// <summary>Istemciye donen kayit bilgisi.</summary>
+/// <summary>
+/// Istemciye donen kayit bilgisi. Butunluk dogrulamasi basarisizsa (Durum = Bozulmus)
+/// veri alanlari bos birakilir: bozulmus veri istemciye gonderilmez (FR04).
+/// </summary>
 public record KayitDto(
     Guid Id,
-    string Ad,
-    string Departman,
-    decimal Tutar,
+    string? Ad,
+    string? Departman,
+    decimal? Tutar,
     int Surum,
     DateTime GuncellemeTarihiUtc,
     string? MuhurTx,
-    DateTime? MuhurZamaniUtc);
+    DateTime? MuhurZamaniUtc,
+    string Durum);
+
+public record DenetimDto(
+    long Id,
+    DateTime ZamanUtc,
+    string Olay,
+    Guid? KayitId,
+    string? Kullanici,
+    string? Detay);

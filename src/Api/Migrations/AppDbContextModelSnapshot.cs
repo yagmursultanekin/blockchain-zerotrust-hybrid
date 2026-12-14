@@ -220,6 +220,40 @@ namespace ZeroTrust.Api.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("ZeroTrust.Api.Models.DenetimKaydi", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Detay")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("KayitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kullanici")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Olay")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("ZamanUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZamanUtc");
+
+                    b.ToTable("DenetimKayitlari");
+                });
+
             modelBuilder.Entity("ZeroTrust.Api.Models.KurumsalKayit", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,0 +1,16 @@
+.alarm {
+  margin-bottom: 22px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--danger);
+  background: rgba(255, 154, 168, 0.14);
+  color: #ffd4da;
+  font-weight: 600;
+}
+
+tr.tampered td {
+  background: rgba(255, 154, 168, 0.10);
+  color: var(--danger);
+}
+
+.verify-info { margin: 14px 0 0; font-size: 0.9rem; }
