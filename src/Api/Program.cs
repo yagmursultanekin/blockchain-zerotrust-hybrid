@@ -16,6 +16,7 @@ string Require(string key) =>
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default bulunamadi.");
 var jwtKey = Require("Jwt:Key");
+var chainId = builder.Configuration.GetValue("Chain:ChainId", 31337);
 
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
 
@@ -25,7 +26,23 @@ builder.Services.AddSingleton(new ChainService(
     Require("Chain:RpcUrl"),
     Require("Chain:HashRegistryAddress"),
     Require("Chain:WriterPrivateKey").Trim(),
-    builder.Configuration.GetValue("Chain:ChainId", 31337)));
+    chainId));
+
+// 3/4 Multi-Sig: dort yonetici cuzdani (e-posta + ozel anahtar) yalnizca user-secrets'ten okunur
+var adminWallets = builder.Configuration.GetSection("Chain:Admins").GetChildren()
+    .Select(c => (Email: c["Email"] ?? "", PrivateKey: c["PrivateKey"] ?? ""))
+    .Where(a => a.Email.Length > 0 && a.PrivateKey.Length > 0)
+    .ToList();
+if (adminWallets.Count != 4)
+{
+    throw new InvalidOperationException(
+        "Chain:Admins altinda 4 yonetici (Email ve PrivateKey) tanimlanmalidir (user-secrets).");
+}
+builder.Services.AddSingleton(new MultiSigService(
+    Require("Chain:RpcUrl"),
+    Require("Chain:MultiSigAddress"),
+    adminWallets,
+    chainId));
 
 // Butunluk dogrulamasi ve arka plan izleyici (FR03, FR04)
 builder.Services.AddScoped<IntegrityService>();
@@ -102,6 +119,20 @@ using (var scope = app.Services.CreateScope())
             await userManager.AddToRoleAsync(admin, Roles.SistemYoneticisi);
         }
     }
+}
+
+// Acilista: ayarlardaki yonetici cuzdanlari kontratta gercekten yonetici mi?
+try
+{
+    var problems = await app.Services.GetRequiredService<MultiSigService>().ValidateAsync();
+    foreach (var problem in problems)
+    {
+        app.Logger.LogError("Multi-Sig dogrulama sorunu: {Sorun}", problem);
+    }
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning(ex, "Multi-Sig kontrati dogrulanamadi (zincir kapali olabilir).");
 }
 
 if (app.Environment.IsDevelopment())

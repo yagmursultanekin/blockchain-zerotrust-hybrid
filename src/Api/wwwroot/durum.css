@@ -18,3 +18,16 @@ tr.tampered td {
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 button.small { padding: 6px 14px; font-size: 0.9rem; }
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.inline-form label { flex: 1 1 240px; margin-bottom: 0; }
+
+.approvers { white-space: normal; min-width: 180px; }
+.approvers small { display: block; color: var(--muted); }

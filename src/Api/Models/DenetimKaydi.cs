@@ -16,6 +16,9 @@ public static class DenetimOlaylari
     public const string KayitGuncellendi = "KAYIT_GUNCELLENDI";
     public const string ManipulasyonAlarmi = "MANIPULASYON_ALARMI";
     public const string ButunlukYenidenSaglandi = "BUTUNLUK_YENIDEN_SAGLANDI";
+    public const string KritikTalepAcildi = "KRITIK_TALEP_ACILDI";
+    public const string KritikOnayVerildi = "KRITIK_ONAY_VERILDI";
+    public const string KritikTalepOnaylandi = "KRITIK_TALEP_ONAYLANDI";
 }
 
 public static class Durumlar

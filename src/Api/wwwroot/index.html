@@ -99,6 +99,35 @@
         <p id="verify-info" class="muted verify-info"></p>
       </section>
 
+      <section id="kritik-card" class="card glass" hidden>
+        <h2>Kritik İşlemler (3/4 çoklu imza)</h2>
+        <p class="muted">Toplu silme gibi kritik işlemler doğrudan yapılmaz. Dört yöneticiden en az üçü zincir üzerinde onay vermeden hiçbir kayıt silinmez.</p>
+        <form id="kritik-form" class="inline-form" autocomplete="off">
+          <label for="kritik-departman">Silinecek departman
+            <input id="kritik-departman" name="departman" maxlength="100" required>
+          </label>
+          <button type="submit">Toplu Silme Talebi Aç</button>
+        </form>
+        <p id="kritik-msg" class="msg" role="status"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Talep</th>
+                <th scope="col">Departman</th>
+                <th scope="col" class="num">Etkilenen</th>
+                <th scope="col">Açan</th>
+                <th scope="col">Onaylar</th>
+                <th scope="col">Durum</th>
+                <th scope="col">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="kritik-body"></tbody>
+          </table>
+        </div>
+        <p id="kritik-empty" class="muted" hidden>Henüz kritik işlem talebi yok.</p>
+      </section>
+
       <section id="audit-card" class="card glass" hidden>
         <h2>Denetim İzi</h2>
         <div class="table-wrap">
@@ -121,5 +150,6 @@
     <footer class="footer">NebulaSeal · Lisans tezi prototipi · Yerel test ağı</footer>
   </main>
   <script src="app.js"></script>
+  <script src="kritik.js"></script>
 </body>
 </html>

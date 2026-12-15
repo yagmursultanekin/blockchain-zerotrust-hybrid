@@ -40,6 +40,14 @@ public class HashService
         return HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(canonical));
     }
 
+    /// <summary>Kritik islem talebinin (tur + parametre) ozeti; zincirdeki talebe muhurlenir.</summary>
+    public byte[] ComputeAction(string tur, string parametre)
+    {
+        // "v1-action" oneki, kayit ozetleriyle karismasini onler
+        var canonical = string.Join("|", "v1-action", Field(tur), Field(parametre));
+        return HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(canonical));
+    }
+
     /// <summary>Hesaplanan ozeti zincirdeki ozetle sabit sureli karsilastirir.</summary>
     public bool Verify(KurumsalKayit kayit, byte[] expectedHash)
     {

@@ -11,6 +11,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
 
     public DbSet<KurumsalKayit> Kayitlar => Set<KurumsalKayit>();
     public DbSet<DenetimKaydi> DenetimKayitlari => Set<DenetimKaydi>();
+    public DbSet<KritikTalep> KritikTalepler => Set<KritikTalep>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -33,6 +34,17 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             e.Property(d => d.Kullanici).HasMaxLength(256);
             e.Property(d => d.Detay).HasMaxLength(500);
             e.HasIndex(d => d.ZamanUtc);
+        });
+
+        builder.Entity<KritikTalep>(e =>
+        {
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Tur).IsRequired().HasMaxLength(50);
+            e.Property(t => t.Departman).IsRequired().HasMaxLength(100);
+            e.Property(t => t.ParametreHash).IsRequired().HasMaxLength(64);
+            e.Property(t => t.Olusturan).IsRequired().HasMaxLength(256);
+            e.Property(t => t.TalepTx).HasMaxLength(66);
+            e.HasIndex(t => t.ZincirTalepNo).IsUnique();
         });
     }
 }

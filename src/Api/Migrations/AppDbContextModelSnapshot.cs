@@ -254,6 +254,64 @@ namespace ZeroTrust.Api.Migrations
                     b.ToTable("DenetimKayitlari");
                 });
 
+            modelBuilder.Entity("ZeroTrust.Api.Models.KritikTalep", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Departman")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("EtkilenenKayit")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Olusturan")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("OlusturmaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ParametreHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("SilinenKayit")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TalepTx")
+                        .HasMaxLength(66)
+                        .HasColumnType("nvarchar(66)");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("UygulamaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Uygulandi")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("ZincirTalepNo")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZincirTalepNo")
+                        .IsUnique();
+
+                    b.ToTable("KritikTalepler");
+                });
+
             modelBuilder.Entity("ZeroTrust.Api.Models.KurumsalKayit", b =>
                 {
                     b.Property<Guid>("Id")
