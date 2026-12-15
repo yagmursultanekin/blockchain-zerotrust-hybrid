@@ -12,6 +12,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<KurumsalKayit> Kayitlar => Set<KurumsalKayit>();
     public DbSet<DenetimKaydi> DenetimKayitlari => Set<DenetimKaydi>();
     public DbSet<KritikTalep> KritikTalepler => Set<KritikTalep>();
+        public DbSet<ZincirIsaretcisi> ZincirIsaretleri => Set<ZincirIsaretcisi>();
+    public DbSet<MesruSilinen> MesruSilinenler => Set<MesruSilinen>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -45,6 +47,18 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             e.Property(t => t.Olusturan).IsRequired().HasMaxLength(256);
             e.Property(t => t.TalepTx).HasMaxLength(66);
             e.HasIndex(t => t.ZincirTalepNo).IsUnique();
+        });
+
+                builder.Entity<ZincirIsaretcisi>(e =>
+        {
+            e.HasKey(z => z.Ad);
+            e.Property(z => z.Ad).HasMaxLength(50);
+        });
+
+        builder.Entity<MesruSilinen>(e =>
+        {
+            e.HasKey(m => m.Id);
+            e.HasIndex(m => m.KayitId);
         });
     }
 }

@@ -208,4 +208,27 @@ public class MultiSigService
 
         return logs.FirstOrDefault(l => l.Event.Id == id)?.Event.ActionHash;
     }
+
+        /// <summary>Zincirin son blok numarasını döndürür.</summary>
+    public async Task<long> GetLatestBlockAsync()
+    {
+        var n = await ReadWeb3().Eth.Blocks.GetBlockNumber.SendRequestAsync();
+        return (long)n.Value;
+    }
+
+    /// <summary>Verilen blok aralığındaki RequestExecuted olaylarını blok sırasına göre okur.</summary>
+    public async Task<List<(BigInteger Id, byte[] ActionHash)>> GetExecutedAsync(long fromBlock, long toBlock)
+    {
+        var evt = ReadWeb3().Eth.GetEvent<RequestExecutedEvent>(_address);
+        var filter = evt.CreateFilterInput(
+            new BlockParameter((ulong)fromBlock),
+            new BlockParameter((ulong)toBlock));
+        var logs = await evt.GetAllChangesAsync(filter);
+
+        return logs
+            .OrderBy(l => l.Log.BlockNumber.Value)
+            .ThenBy(l => l.Log.LogIndex.Value)
+            .Select(l => (l.Event.Id, l.Event.ActionHash))
+            .ToList();
+    }
 }

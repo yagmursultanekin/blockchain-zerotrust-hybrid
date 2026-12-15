@@ -47,6 +47,7 @@ builder.Services.AddSingleton(new MultiSigService(
 // Butunluk dogrulamasi ve arka plan izleyici (FR03, FR04)
 builder.Services.AddScoped<IntegrityService>();
 builder.Services.AddHostedService<IntegrityMonitor>();
+builder.Services.AddHostedService<RequestExecutedListener>();
 
 // Kimlik yonetimi: parola ozeti, tuzlama ve hesap kilitleme hazir kutuphaneden gelir (FR08)
 builder.Services.AddIdentityCore<IdentityUser>(o =>

@@ -350,6 +350,47 @@ namespace ZeroTrust.Api.Migrations
                     b.ToTable("Kayitlar");
                 });
 
+            modelBuilder.Entity("ZeroTrust.Api.Models.MesruSilinen", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("KayitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SilinmeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("ZincirTalepNo")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KayitId");
+
+                    b.ToTable("MesruSilinenler");
+                });
+
+            modelBuilder.Entity("ZeroTrust.Api.Models.ZincirIsaretcisi", b =>
+                {
+                    b.Property<string>("Ad")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("GuncellemeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("SonIslenenBlok")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Ad");
+
+                    b.ToTable("ZincirIsaretleri");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
