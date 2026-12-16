@@ -2,7 +2,7 @@
 
 > **Slogan:** Veriniz değişirse, zincir bilir.
 > **Son güncelleme:** 16 Aralık 2026
-> **Durum:** Geliştirme sürüyor. Çekirdek sistem çalışıyor, olay dinleyici, silinen kayıt tespiti, otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
+> **Durum:** Geliştirme sürüyor. Çekirdek sistem, Multi-Sig ve olay dinleyici (UC07) çalışıyor. Silinen kayıt tespiti, performans ölçümü, otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
 > **Not:** Bu dosyada hiçbir gizli değer (anahtar, parola) yoktur. Yalnızca gizli ayarların **adları** listelenmiştir.
 
 ## İçindekiler
@@ -140,7 +140,7 @@
 3. Yöneticiler **kendi cüzdanlarıyla** onay verir. Onay sayısı ve kimin onayladığı **zincirden** okunur. Aynı yönetici iki kez onaylayamaz.
 4. Onaydan önce talebin SQL'deki parametresi, zincirdeki mühürle karşılaştırılır. Uyuşmuyorsa "Parametre bütünlüğü bozulmuş" gösterilir ve **onay engellenir**.
 5. Üçüncü onayda kontrat talebi "onaylandı" yapar ve `RequestExecuted` olayını yayınlar.
-6. **(Kalan iş)** Olay dinleyici bu olayı yakalayıp silmeyi SQL'de uygular (bkz. bölüm 12).
+6. `RequestExecutedListener` bu olayı zincirden okur, parametre bütünlüğünü doğrular ve silmeyi SQL'de **tek işlemde** uygular (bkz. 12.1). Parametre bozuksa silme yapılmaz, `KRITIK_PARAMETRE_ALARMI` yazılır.
 
 **Tasarım kararı (imza):** Prototipte yönetici onaylarını **API imzalar** (4 yönetici anahtarı sunucuda `user-secrets`'te durur, yönetici giriş yaptıktan sonra kendi anahtarıyla). Tarayıcı cüzdanıyla (MetaMask) istemci tarafı imzalama, zaman ve çevrimdışı çalışma kısıtı nedeniyle **Gelecek Çalışmalar**'a bırakılmıştır.
 
@@ -164,8 +164,10 @@ blockchain-zerotrust-hybrid/
 │       ├── Controllers/            AuthController, KayitlarController,
 │       │                           DenetimController, KritikIslemlerController
 │       ├── Services/               TokenService, HashService, ChainService,
-│       │                           IntegrityService, IntegrityMonitor, MultiSigService
-│       ├── Models/                 Roles, KurumsalKayit, DenetimKaydi, KritikTalep, DTO'lar
+│       │                           IntegrityService, IntegrityMonitor, MultiSigService,
+│       │                           RequestExecutedListener
+│       ├── Models/                 Roles, KurumsalKayit, DenetimKaydi, KritikTalep,
+│       │                           ZincirIsaretcisi, MesruSilinen, DTO'lar
 │       ├── Data/                   AppDbContext
 │       ├── Migrations/             EF Core göçleri
 │       ├── wwwroot/                index.html, styles.css, durum.css,
@@ -249,10 +251,12 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | `Kayitlar` | Ham kurumsal veri | `Id`, `Ad`, `Departman`, `Tutar (18,4)`, `Surum`, `GuncellemeTarihiUtc`, `MuhurTx`, `MuhurZamaniUtc` |
 | `DenetimKayitlari` | Denetim izi | `Olay`, `KayitId`, `Kullanici`, `Detay`, `ZamanUtc` |
 | `KritikTalepler` | Kritik işlem talepleri | `ZincirTalepNo` (benzersiz), `Tur`, `Departman`, `ParametreHash`, `EtkilenenKayit`, `Olusturan`, `TalepTx`, `Uygulandi`, `UygulamaUtc`, `SilinenKayit` |
+| `ZincirIsaretleri` | Olay dinleyicinin zincirde son işlediği blok | `Ad` (anahtar), `SonIslenenBlok`, `GuncellemeUtc` |
+| `MesruSilinenler` | Onaylı toplu silmeyle silinen kayıtlar | `KayitId`, `ZincirTalepNo`, `SilinmeUtc` |
 
-**Göçler (migrations):** `IlkKimlikSemasi`, `KurumsalKayitTablosu`, `MuhurAlanlari`, `DenetimIzi`, `KritikTalepler`.
+**Göçler (migrations):** `IlkKimlikSemasi`, `KurumsalKayitTablosu`, `MuhurAlanlari`, `DenetimIzi`, `KritikTalepler`, `OlayDinleyici`.
 
-**Denetim olayları:** `MUHURLEME`, `KAYIT_GUNCELLENDI`, `MANIPULASYON_ALARMI`, `BUTUNLUK_YENIDEN_SAGLANDI`, `KRITIK_TALEP_ACILDI`, `KRITIK_ONAY_VERILDI`, `KRITIK_TALEP_ONAYLANDI`.
+**Denetim olayları:** `MUHURLEME`, `KAYIT_GUNCELLENDI`, `MANIPULASYON_ALARMI`, `BUTUNLUK_YENIDEN_SAGLANDI`, `KRITIK_TALEP_ACILDI`, `KRITIK_ONAY_VERILDI`, `KRITIK_TALEP_ONAYLANDI`, `KRITIK_TALEP_UYGULANDI`, `KRITIK_PARAMETRE_ALARMI`.
 
 **Hash kanonik biçimleri (HMAC-SHA256, anahtar `Hash:Key`):**
 
@@ -294,15 +298,15 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | FR03 | Veri doğrulama | ✅ | `IntegrityService.VerifyAsync`, `GET /api/kayitlar` |
 | FR04 | Manipülasyon alarmı ve veri akışını kesme | ✅ | Bozuk kayıtta veri gizlenir, alarm + denetim izi, arka plan izleyici |
 | FR05 | Kritik işlem talebi (hemen uygulanmaz) | ✅ | `POST /api/kritik-islemler/toplu-silme` |
-| FR06 | 3/4 yönetici onayı | ⏳ | Kontrat + API + arayüz yazıldı, uçtan uca deneme doğrulanıyor |
+| FR06 | 3/4 yönetici onayı | ✅ | Kontrat + API + arayüz, 4 yönetici cüzdanıyla uçtan uca doğrulandı |
 | FR07 | Denetim izi | ✅ | `DenetimKayitlari`, `GET /api/denetim`, arayüz kartı. (Zincire özetlenmesi gelecek çalışma) |
 | FR08 | Kimlik doğrulama | ✅ | Identity + JWT, kilitleme, giriş ekranı |
 | FR09 | Rol bazlı yetkilendirme | ✅ | `[Authorize(Roles=...)]`, 401/403 testleri |
-| UC07 | Onaylanan işlemin yürütülmesi | ⬜ | **Olay dinleyici** (kalan iş) |
+| UC07 | Onaylanan işlemin yürütülmesi | ✅ | `RequestExecutedListener`: işaretçi, idempotent uygulama, parametre kontrolü |
 | NFR01 | Veri bütünlüğü | ✅ | HMAC mühür + sürekli doğrulama |
 | NFR02 | Hiçbir aktöre koşulsuz güvenmeme | ✅ | Her istekte kimlik/yetki, her okumada zincir doğrulaması |
 | NFR03 | Düşük maliyet / performans | ⏳ | Gas değerleri ölçüldü. Doğrulama süresi başlığı var, **ölçüm tablosu** hazırlanacak |
-| NFR04 | Hata toleransı | ⏳ | 3/4 senaryosu kontratta test edildi. Dinleyici yeniden başlatma testi kalan iş |
+| NFR04 | Hata toleransı | ✅ | 3/4 senaryosu kontratta test edildi. Dinleyici yeniden başlatma ve işaretçi sıfırlama testi geçti (çift uygulama yok) |
 | NFR05 | Modülerlik / katmanlı mimari | ✅ | Ağ adresleri ayarda, zincir erişimi tek serviste |
 
 (⬜ yapılmadı, ⏳ kısmen / doğrulanıyor, ✅ tamam)
@@ -322,7 +326,9 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 
 **HashServiceTests kapsamı:** aynı veri aynı hash, tutar/sürüm değişince hash değişir, farklı anahtar farklı hash (tahmin direnci), alan sınırı kaydırma, Unicode farklı gösterimi aynı hash, `Verify` değiştirilmiş veriyi yakalar, kısa anahtar reddedilir.
 
-**Henüz yok:** `IntegrityService`/denetleyici için otomatik testler (zincir servisi somut sınıf, soyutlama gerekir), olay dinleyici testleri, performans ölçüm tablosu.
+**Olay dinleyici (manuel doğrulandı):** üçüncü onayda otomatik silme, API yeniden başlatınca çift uygulama olmaması, işaretçi sıfırlanınca çift uygulama olmaması, SQL'de talebin departmanı değiştirilince silmenin engellenmesi ve `KRITIK_PARAMETRE_ALARMI`. ✅
+
+**Henüz yok:** `IntegrityService`/denetleyici/dinleyici için otomatik testler (zincir servisi somut sınıf, soyutlama gerekir), performans ölçüm tablosu.
 
 ---
 
@@ -339,8 +345,9 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | 7 | Doğrulama, manipülasyon alarmı, veri gizleme, denetim izi | ✅ |
 | 8 | Arka plan bütünlük izleyici (30 sn), alarm açılır/kapanır mantığı, 15 sn otomatik yenileme | ✅ |
 | 9 | Kayıt güncelleme (bütünlük ön kontrolü, sürüm çakışması, yeniden mühür) | ✅ |
-| 10 | Multi-Sig: yönetici cüzdan eşleştirmesi, talep/onay API'si, parametre bütünlüğü, "Kritik İşlemler" kartı, migration | ⏳ kod yazıldı ve migration uygulandı, uçtan uca deneme doğrulanıyor |
+| 10 | Multi-Sig: yönetici cüzdan eşleştirmesi, talep/onay API'si, parametre bütünlüğü, "Kritik İşlemler" kartı, migration | ✅ 4 yönetici ile uçtan uca doğrulandı |
 | 11 | Bağımlılık güvenlik yamaları (OpenApi, Pkcs, Bcl.Cryptography, Identity) | ✅ |
+| 12 | Olay dinleyici (UC07): `RequestExecutedListener`, `ZincirIsaretleri` ve `MesruSilinenler` tabloları, `OlayDinleyici` göçü, parametre manipülasyonu testi | ✅ |
 
 ---
 
@@ -350,9 +357,9 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 
 | Öncelik | İş | Kapsam | Süre |
 |---|---|---|---|
-| 1 | **Olay dinleyici (UC07)** | `RequestExecuted` olayını zincirden okuyup toplu silmeyi uygular (aşağıda ayrıntı) | 1-2 oturum |
+| 1 | ~~Olay dinleyici (UC07)~~ | Tamamlandı (bölüm 11, aşama 12) | ✅ |
 | 2 | **Silinen kayıt tespiti** | Zincirdeki `HashSealed` günlüğü ile SQL'i karşılaştırır (aşağıda ayrıntı) | 1 oturum |
-| 3 | Multi-Sig uçtan uca doğrulama | Bölüm 18'deki kritik işlem adımlarını deneyip hataları gidermek | 0,5 oturum |
+| 3 | ~~Multi-Sig uçtan uca doğrulama~~ | Tamamlandı | ✅ |
 | 4 | Performans ölçümü (NFR03) | 10/50/100 kayıtta doğrulama süresi, mühürleme süresi, gas tablosu | 0,5 oturum |
 | 5 | README ve çalıştırma betiği | Başkası projeyi çalıştırabilsin (bölüm 17'den türetilir) | 0,5 oturum |
 | 6 | Arayüz cilası | Boş durumlar, mobil görünüm, erişilebilirlik gözden geçirme | 0,5-1 oturum |
@@ -361,7 +368,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 | 9 | Rapor güncellemeleri | Bölüm 14 | 3-4 oturum |
 | 10 | Sunum slaytları | Demo senaryosu + mimari + bulgular | 1-2 oturum |
 
-### 12.1 Olay dinleyici tasarımı
+### 12.1 Olay dinleyici tasarımı (uygulandı)
 
 - `BackgroundService`, zincirdeki `RequestExecuted` olaylarını belirli aralıklarla okur (eth_getLogs).
 - **Son işlenen blok numarası SQL'de saklanır** (yeni bir tablo, örn. `ZincirIsaretcisi`). API kapanırsa, açıldığında kaldığı bloktan devam eder. Olaylar zincirde kalıcı olduğu için **hiçbiri kaçmaz**.
@@ -369,6 +376,8 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 - **Idempotent çalışma:** `Uygulandi` bayrağı ve benzersiz `ZincirTalepNo` sayesinde aynı talep iki kez uygulanmaz.
 - Silme, `Uygulandi = true`, `SilinenKayit`, işaretçi güncellemesi ve denetim kaydı **tek SQL işleminde** yapılır (yarım uygulama kalmaz).
 - Ek: silinen kayıtların kimlikleri "meşru silinenler" olarak kaydedilir (bkz. 12.2).
+
+**Test sonucu:** İşaretçi sıfırlanıp API yeniden başlatıldığında olay yeniden okunur ama ikinci silme yapılmaz. SQL'de talebin departmanı değiştirilip üçüncü onay doğrudan zincire gönderildiğinde (`cast send`) silme yapılmaz ve `KRITIK_PARAMETRE_ALARMI` yazılır. Not: bu durumda talep zincirde "uygulandı", SQL'de `Uygulandi = 0` kalır (işaretçi ilerlediği için olay yeniden işlenmez). Bu, Tartışma bölümüne yazılabilecek bir sınırlılıktır.
 
 ### 12.2 Silinen kayıt tespiti
 
@@ -385,7 +394,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 | Metin iki yana yaslı değil | ⬜ kontrol | "Normal" stilini iki yana yaslı yap, belgeyi gez |
 | İngilizce kapakta undergraduate | ⬜ kontrol | "M.Sc. / PhD Thesis" yerine "B.Sc. / Undergraduate Thesis" |
 | Zero Trust yalnızca hash karşılaştırması | ✅ | Kimlik doğrulama ve rol bazlı yetkilendirme eklendi (FR08, FR09, UC09, NFR02), 3.3'e Sıfır Güven paragrafı eklendi, kapsam dışı bileşenler sınırlılık olarak yazılacak |
-| API 3. onayı nasıl algılar, kapanırsa ne olur | ⏳ | Olay dinleyici tasarımı hazır (12.1), kodlanacak. **Risk tablosuna madde eklenecek** |
+| API 3. onayı nasıl algılar, kapanırsa ne olur | ✅ kod, ⬜ rapor | Olay dinleyici uygulandı ve test edildi (12.1: işaretçi + idempotent işleme). **Raporda risk tablosuna madde eklenecek** |
 | Basit verilerin hash'i tahmin edilebilir mi | ✅ kod, ⬜ rapor | HMAC-SHA256 uygulandı. Raporda "SHA-256" ifadeleri tutarlılık için gözden geçirilecek, açıklayıcı paragraf eklenecek |
 | Literatür zayıf (tek akademik kaynak) | ✅ | Kaynaklar doğrulanıp genişletildi, [3] künyesi düzeltildi, [13]-[16] doğrulanmış kaynaklarla değiştirildi, [17] JWT eklendi. Literatür paragrafları yeniden yazıldı |
 | Karşılaştırma tablosu | ✖ | İstenmedi, yapılmayacak |
@@ -428,7 +437,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 1. **Yönetici anahtarları sunucuda:** Prototipte onayları API imzalar. Sunucuyu ele geçiren biri tek başına üç onay üretebilir. Zincirdeki 3/4 kuralı korunur ama anahtar saklama zayıflar. Gerçek ortamda donanım cüzdanı veya tarayıcı cüzdanı (MetaMask) ile istemci tarafı imzalama gerekir.
 2. **Tek yazıcı cüzdan:** Hash mühürleme yetkisi tek bir hesapta. Bu anahtarı ele geçiren sahte mühür üretebilir.
 3. **Denetim izi SQL'de:** Veritabanına erişimi olan biri denetim satırını değiştirebilir veya silebilir. Çözüm: denetim izinin özetini de zincire yazmak.
-4. **Silinen kayıt:** (Dinleyici sonrası kapatılması planlanıyor.) Kapatılana kadar sınırlılık olarak anılır.
+4. **Silinen kayıt:** SQL'den doğrudan silinen satır henüz alarm üretmiyor (12.2 ile kapatılacak). Kapatılana kadar sınırlılık olarak anılır.
 5. **HMAC anahtarı:** Kaybedilirse doğrulama yapılamaz, sızarsa tahmin saldırısı mümkün olur. Anahtar rotasyonu yok. Üretimde HSM veya Key Vault önerilir.
 6. **Doğrulama yalnızca API'de:** HMAC anahtarı gizli olduğu için üçüncü taraflar bağımsız doğrulama yapamaz (kamu doğrulanabilirliği yok).
 7. **Gizlilik:** Hash bütünlük sağlar, gizlilik sağlamaz. SQL'deki ham veri şifreli değil (TDE / Always Encrypted önerilir).
@@ -523,7 +532,8 @@ Kontrol: `cast call <HashRegistryAdresi> "writer()(address)" --rpc-url http://12
 8. **Yetki:** Belirteçsiz istek 401, standart kullanıcı yönetici işi 403, 5 yanlış parola sonrası hesap kilitlenir.
 9. **Kritik işlem:** "Muhasebe" için toplu silme talebi (0/3), SQL'de hiçbir şey silinmez. Üç yönetici onaylar (1/3, 2/3, 3/3).
 10. **Parametre manipülasyonu:** SQL'de talebin departmanını değiştir, **"Parametre bütünlüğü bozulmuş"** ve onay engellenir.
-11. **(Dinleyici sonrası)** Üçüncü onayda silme otomatik uygulanır. API'yi kapat-aç, işlem iki kez uygulanmaz.
+11. **Otomatik uygulama:** Üçüncü onaydan birkaç saniye sonra silme kendiliğinden uygulanır (kayıtlar kaybolur, denetim izinde `KRITIK_TALEP_UYGULANDI`). API'yi kapat-aç, işlem iki kez uygulanmaz.
+11b. **Parametre saldırısı:** SQL'de talebin departmanını değiştir, üçüncü onayı doğrudan zincire gönder (`cast send`, Git Bash). Silme **yapılmaz**, denetim izinde `KRITIK_PARAMETRE_ALARMI` görünür.
 12. **Kapanış:** Sınırlılıklar ve gelecek çalışmalar (anahtarlar, cüzdan imzası, denetim izinin zincire yazılması).
 
 ---
@@ -549,7 +559,8 @@ Arayüz değiştikçe eskimemesi için bunlar **en sonda tek oturumda** alınır
 | 13-kritik-onaylar | 2/3 ve onaylayan e-postalar | 4.6 |
 | 14-kritik-onaylandi | 3/3 "Onaylandı" | 4.6 |
 | 15-parametre-bozuk | "Parametre bütünlüğü bozulmuş" | 4.5 |
-| 16-kritik-uygulandi | (Dinleyici sonrası) "Uygulandı", silinen kayıt sayısı | 4.6 |
+| 16-kritik-uygulandi | "Uygulandı", silinen kayıt sayısı | 4.6 |
+| 16b-parametre-alarmi | `KRITIK_PARAMETRE_ALARMI` denetim satırı (SQL'de değiştirilen talep) | 4.5 |
 | 17-dotnet-test | `dotnet test`, 8 test geçti | 4.5 |
 | 18-forge-test | 18 test geçti (**mevcut**: `Test_sonuçları.png`) | 4.5.1 (Şekil 4.1) |
 | 19-bagimlilik-taramasi | "Güvenlik açığı olan paket yok" | 4.5.2 |
@@ -632,6 +643,11 @@ dotnet ef database update
 | Konsolda "Multi-Sig dogrulama sorunu" | Ayardaki yönetici cüzdanı kontratta tanımlı değil. Yanlış Anvil hesabının anahtarı girilmiş olabilir (yönetici 1-4 için sırasıyla hesap 2-5) |
 | `user-secrets` komutu çalışmıyor | Yalnızca `src\Api` klasöründe çalışır |
 | `Remove-Item`, `cast`, `forge` bulunamıyor | `forge`/`cast`/`anvil` Git Bash'te çalışır, `dotnet` PowerShell'de |
+| `Build failed. Use dotnet build to see the errors` | `dotnet ef` asıl hatayı göstermez. `dotnet build src\Api\ZeroTrust.Api.csproj 2>&1 \| Select-String "error"` ile gerçek hatayı gör |
+| `NETSDK1045: ... .NET 10.0 hedeflemeyi desteklemiyor` | Bilgisayarda .NET 10 SDK yok (`dotnet --list-sdks` yalnızca 8/9 gösterir). https://dotnet.microsoft.com/download/dotnet/10.0 adresinden SDK'yı kur, yeni PowerShell aç |
+| `dotnet ef` bulunamadı veya sürüm uyumsuz | `dotnet tool uninstall --global dotnet-ef`, sonra `dotnet tool install --global dotnet-ef --version 10.0.14`. 11.x sürümü .NET 10 projesiyle uyumsuz |
+| `cast send` PowerShell'de bulunamıyor | `cast` yalnızca Git Bash'te çalışır, klasör önemli değil. Bulunamazsa `export PATH="$PATH:$HOME/.foundry/bin"` |
+| Dinleyici zincir sıfırlandıktan sonra çalışmıyor | Anvil sıfırlandıysa eski işaretçi zincirin blok sayısından büyük kalır. Konsolda uyarı çıkar. `DELETE FROM dbo.ZincirIsaretleri;` çalıştır |
 
 ---
 
