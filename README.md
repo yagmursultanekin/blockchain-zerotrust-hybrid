@@ -2,7 +2,7 @@
 
 > **Slogan:** Veriniz değişirse, zincir bilir.
 > **Son güncelleme:** 16 Aralık 2026
-> **Durum:** Geliştirme sürüyor. Çekirdek sistem, Multi-Sig, olay dinleyici (UC07) ve silinen kayıt tespiti çalışıyor. Performans ölçümü, otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
+> **Durum:** Geliştirme sürüyor. Çekirdek sistem, Multi-Sig, olay dinleyici (UC07) ve silinen kayıt tespiti çalışıyor. Performans ölçümü (NFR03) tamamlandı. Otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
 > **Not:** Bu dosyada hiçbir gizli değer (anahtar, parola) yoktur. Yalnızca gizli ayarların **adları** listelenmiştir.
 
 ## İçindekiler
@@ -177,6 +177,8 @@ blockchain-zerotrust-hybrid/
 │       └── appsettings.json        (gizli değer yok)
 ├── tests/
 │   └── ZeroTrust.Api.Tests/        xUnit, HashServiceTests (8 test)
+├── scripts/
+│   └── olcum.ps1                   Performans ölçümü (NFR03), parola çalışırken sorulur
 ├── docs/                           rapor, ekran görüntüleri, bu dosya
 ├── .gitignore                      gizli dosyalar, bin/obj, out/cache
 └── ZeroTrustHybrid.sln(x)
@@ -306,7 +308,7 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | UC07 | Onaylanan işlemin yürütülmesi | ✅ | `RequestExecutedListener`: işaretçi, idempotent uygulama, parametre kontrolü |
 | NFR01 | Veri bütünlüğü | ✅ | HMAC mühür + sürekli doğrulama |
 | NFR02 | Hiçbir aktöre koşulsuz güvenmeme | ✅ | Her istekte kimlik/yetki, her okumada zincir doğrulaması |
-| NFR03 | Düşük maliyet / performans | ⏳ | Gas değerleri ölçüldü. Doğrulama süresi başlığı var, **ölçüm tablosu** hazırlanacak |
+| NFR03 | Düşük maliyet / performans | ✅ | Gas raporu (`forge test --gas-report`) ve süre ölçümü (`scripts/olcum.ps1`), sonuçlar bölüm 10'da |
 | NFR04 | Hata toleransı | ✅ | 3/4 senaryosu kontratta test edildi. Dinleyici yeniden başlatma ve işaretçi sıfırlama testi geçti (çift uygulama yok) |
 | NFR05 | Modülerlik / katmanlı mimari | ✅ | Ağ adresleri ayarda, zincir erişimi tek serviste |
 
@@ -326,6 +328,42 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | Bağımlılık güvenlik taraması | `dotnet list package --vulnerable` | proje + test projesi | ✅ zafiyetli paket yok |
 
 **HashServiceTests kapsamı:** aynı veri aynı hash, tutar/sürüm değişince hash değişir, farklı anahtar farklı hash (tahmin direnci), alan sınırı kaydırma, Unicode farklı gösterimi aynı hash, `Verify` değiştirilmiş veriyi yakalar, kısa anahtar reddedilir.
+
+### Performans ölçümü (NFR03)
+
+**Ortam:** Yerel makine, SQL Server Express, Anvil (blok anında üretilir), .NET API. Her seviyede 1 ısınma isteği atılıp 5 tekrar ölçüldü. Sunucu tarafı süre, `X-Dogrulama-Suresi-Ms` başlığından okundu (yalnızca zincir doğrulaması). Ölçüm betiği: `scripts/olcum.ps1`.
+
+**Doğrulama süresi (`GET /api/kayitlar`, tüm kayıtlar zincire karşı doğrulanır):**
+
+| Toplam kayıt | Doğrulama ort. (ms) | Min - Maks (ms) | Kayıt başına (ms) | Toplam istek ort. (ms) |
+|---|---|---|---|---|
+| 15 | 4,2 | 2 - 10 | 0,28 | 20,7 |
+| 64 | 10,0 | 9 - 11 | 0,16 | 42,8 |
+| 163 | 27,2 | 23 - 32 | 0,17 | 82,9 |
+
+Doğrulama süresi kayıt sayısıyla yaklaşık **doğrusal** artar (kayıt başına yaklaşık 0,17 ms, kayıtlar zincire paralel sorulur). 163 kayıtta bile tam doğrulama 30 ms'nin altında kalır.
+
+**Kayıt ekleme (SQL + zincire mühürleme + zincirden geri okuma), 157 istek:**
+
+| Ort. (ms) | Medyan (ms) | Min (ms) | Maks (ms) |
+|---|---|---|---|
+| 28,8 | 19,1 | 16,1 | 146,1 |
+
+**Gas (`forge test --gas-report`):**
+
+| Kontrat | Yükleme maliyeti (gas) | Boyut (bayt) |
+|---|---|---|
+| HashRegistry | 301.299 | 1.534 |
+| MultiSigAdmin | 886.069 | 4.446 |
+
+| Fonksiyon | Min | Ort | Medyan | Maks | Çağrı |
+|---|---|---|---|---|---|
+| `HashRegistry.seal` | 22.760 | 47.880 | 50.950 | 69.450 | 6 |
+| `HashRegistry.verify` | 3.012 | 4.704 | 5.128 | 5.128 | 5 |
+| `MultiSigAdmin.submitRequest` | 24.181 | 81.609 | 100.695 | 100.695 | 8 |
+| `MultiSigAdmin.approve` | 23.908 | 60.928 | 66.966 | 84.846 | 16 |
+
+**Yorum:** Min değerler reddedilen (revert) test çağrılarından gelir, gerçek işlem maliyeti için Maks ve Medyan değerlerine bakılmalıdır. Raporlanan değerler kontrat içi yürütme maliyetidir, gerçek işlemde sabit taban maliyet ve calldata eklenir. **Doğrulama zincirde işlem değil okuma çağrısıdır (`eth_call`), bu yüzden gas ödenmez.** Gas yalnızca mühürleme ve Multi-Sig işlemlerinde harcanır. Kayıt ekleme ortalaması 28,8 ms, medyan 19,1 ms'dir. Anvil bloğu anında ürettiği için bu süre gerçek bir ağın blok süresini içermez (bkz. bölüm 15).
 
 **Silinen kayıt tespiti (manuel doğrulandı):** SQL'den doğrudan silinen kayıt için en geç bir izleme turunda tek `KAYIT_SILINMIS` satırı yazılır (tekrar yazılmaz). Onaylı toplu silmeyle giden kayıtlar alarm üretmez. Silinen satır aynı değerlerle geri yüklenince `BUTUNLUK_YENIDEN_SAGLANDI` yazılır. ✅
 
@@ -352,6 +390,7 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | 11 | Bağımlılık güvenlik yamaları (OpenApi, Pkcs, Bcl.Cryptography, Identity) | ✅ |
 | 12 | Olay dinleyici (UC07): `RequestExecutedListener`, `ZincirIsaretleri` ve `MesruSilinenler` tabloları, `OlayDinleyici` göçü, parametre manipülasyonu testi | ✅ |
 | 13 | Silinen kayıt tespiti (12.2): `HashSealed` günlüğü ile SQL karşılaştırması, `KAYIT_SILINMIS` alarmı, meşru silme istisnası, geri yüklemede alarmın kapanması | ✅ |
+| 14 | Performans ölçümü (NFR03): `forge test --gas-report`, `scripts/olcum.ps1` (10/50/100 kayıt seviyeleri), sonuç tabloları | ✅ |
 
 ---
 
@@ -364,7 +403,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 | 1 | ~~Olay dinleyici (UC07)~~ | Tamamlandı (bölüm 11, aşama 12) | ✅ |
 | 2 | ~~Silinen kayıt tespiti~~ | Tamamlandı (bölüm 11, aşama 13) | ✅ |
 | 3 | ~~Multi-Sig uçtan uca doğrulama~~ | Tamamlandı | ✅ |
-| 4 | Performans ölçümü (NFR03) | 10/50/100 kayıtta doğrulama süresi, mühürleme süresi, gas tablosu | 0,5 oturum |
+| 4 | ~~Performans ölçümü (NFR03)~~ | Tamamlandı (bölüm 10, bölüm 11 aşama 14) | ✅ |
 | 5 | README ve çalıştırma betiği | Başkası projeyi çalıştırabilsin (bölüm 17'den türetilir) | 0,5 oturum |
 | 6 | Arayüz cilası | Boş durumlar, mobil görünüm, erişilebilirlik gözden geçirme | 0,5-1 oturum |
 | 7 | Ekran görüntüleri | Bölüm 19'daki liste, tek oturumda | 0,5 oturum |
@@ -443,7 +482,8 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 1. **Yönetici anahtarları sunucuda:** Prototipte onayları API imzalar. Sunucuyu ele geçiren biri tek başına üç onay üretebilir. Zincirdeki 3/4 kuralı korunur ama anahtar saklama zayıflar. Gerçek ortamda donanım cüzdanı veya tarayıcı cüzdanı (MetaMask) ile istemci tarafı imzalama gerekir.
 2. **Tek yazıcı cüzdan:** Hash mühürleme yetkisi tek bir hesapta. Bu anahtarı ele geçiren sahte mühür üretebilir.
 3. **Denetim izi SQL'de:** Veritabanına erişimi olan biri denetim satırını değiştirebilir veya silebilir. Çözüm: denetim izinin özetini de zincire yazmak.
-4. **Silinen kayıt tespiti ölçeklenmesi:** Tespit her turda zincirin tüm `HashSealed` günlüğünü okur. Prototip için yeterli, çok büyük kayıt sayısında artımlı okuma (son işlenen blok) gerekir. Tespit gecikmesi izleme aralığı kadardır (varsayılan 30 sn).
+4. **Ölçüm ortamı:** Performans ölçümü tek makinede, anında blok üreten Anvil ile yapıldı. Gerçek bir ağda blok süresi (saniyeler) mühürleme süresine, ağ gecikmesi doğrulama süresine eklenir. Doğrulama okuma çağrısı olduğu için blok beklemez. Ölçek yalnızca 163 kayıta kadar denendi.
+5. **Silinen kayıt tespiti ölçeklenmesi:** Tespit her turda zincirin tüm `HashSealed` günlüğünü okur. Prototip için yeterli, çok büyük kayıt sayısında artımlı okuma (son işlenen blok) gerekir. Tespit gecikmesi izleme aralığı kadardır (varsayılan 30 sn).
 5. **HMAC anahtarı:** Kaybedilirse doğrulama yapılamaz, sızarsa tahmin saldırısı mümkün olur. Anahtar rotasyonu yok. Üretimde HSM veya Key Vault önerilir.
 6. **Doğrulama yalnızca API'de:** HMAC anahtarı gizli olduğu için üçüncü taraflar bağımsız doğrulama yapamaz (kamu doğrulanabilirliği yok).
 7. **Gizlilik:** Hash bütünlük sağlar, gizlilik sağlamaz. SQL'deki ham veri şifreli değil (TDE / Always Encrypted önerilir).
@@ -570,6 +610,8 @@ Arayüz değiştikçe eskimemesi için bunlar **en sonda tek oturumda** alınır
 | 16b-parametre-alarmi | `KRITIK_PARAMETRE_ALARMI` denetim satırı (SQL'de değiştirilen talep) | 4.5 |
 | 16c-kayit-silinmis | `KAYIT_SILINMIS` denetim satırı (SQL'den silinen kayıt) | 4.5 |
 | 17-dotnet-test | `dotnet test`, 8 test geçti | 4.5 |
+| 17b-gas-raporu | `forge test --gas-report` tabloları (**mevcut**: `Gas_Report_1.png`, `Gas_Report_2.png`) | 4.5 |
+| 17c-olcum-tablosu | `scripts/olcum.ps1` çıktısı (doğrulama ve kayıt ekleme süreleri) | 4.5 |
 | 18-forge-test | 18 test geçti (**mevcut**: `Test_sonuçları.png`) | 4.5.1 (Şekil 4.1) |
 | 19-bagimlilik-taramasi | "Güvenlik açığı olan paket yok" | 4.5.2 |
 | 20-401 / 21-403 / 22-kilitlenme | Kimlik doğrulama denemeleri (**mevcut**) | 4.5.3 (Şekil 4.2-4.4) |
@@ -657,6 +699,8 @@ dotnet ef database update
 | `cast send` PowerShell'de bulunamıyor | `cast` yalnızca Git Bash'te çalışır, klasör önemli değil. Bulunamazsa `export PATH="$PATH:$HOME/.foundry/bin"` |
 | Dinleyici zincir sıfırlandıktan sonra çalışmıyor | Anvil sıfırlandıysa eski işaretçi zincirin blok sayısından büyük kalır. Konsolda uyarı çıkar. `DELETE FROM dbo.ZincirIsaretleri;` çalıştır |
 | Eski kayıtlar için `KAYIT_SILINMIS` satırları görünüyor | Beklenen davranış. Zincir mühürleri hatırlıyor ama SQL'de satır yok (örn. `DELETE FROM dbo.Kayitlar` ile temizlenenler). Temiz demo için Anvil durumunu da sıfırlayıp kontratları yeniden yükle |
+| `olcum.ps1` kayıt sayısını hep 1 gösteriyor | Windows PowerShell 5.1 `ConvertFrom-Json` dizisini tek nesne verir. Sayımı `$parsed = $resp.Content \| ConvertFrom-Json` sonra `($parsed \| Measure-Object).Count` ile yap |
+| `olcum.ps1` sonrası `KAYIT_SILINMIS` alarmları | Ölçüm kayıtları SQL'den `DELETE` ile silindi. Temizlik için `Olcum` departmanına toplu silme talebi aç ve 3 yöneticiyle onayla (meşru silme alarm üretmez) |
 
 ---
 
