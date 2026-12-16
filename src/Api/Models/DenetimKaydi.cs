@@ -19,8 +19,9 @@ public static class DenetimOlaylari
     public const string KritikTalepAcildi = "KRITIK_TALEP_ACILDI";
     public const string KritikOnayVerildi = "KRITIK_ONAY_VERILDI";
     public const string KritikTalepOnaylandi = "KRITIK_TALEP_ONAYLANDI";
-        public const string KritikTalepUygulandi = "KRITIK_TALEP_UYGULANDI";
+    public const string KritikTalepUygulandi = "KRITIK_TALEP_UYGULANDI";
     public const string KritikParametreAlarmi = "KRITIK_PARAMETRE_ALARMI";
+    public const string KayitSilinmis = "KAYIT_SILINMIS";
 }
 
 public static class Durumlar

@@ -46,8 +46,14 @@ public class IntegrityService
         return Task.WhenAll(kayitlar.Select(VerifyAsync));
     }
 
+    /// <summary>Zincirde en az bir kez muhurlenmis tum kayit kimlikleri.</summary>
+    public Task<HashSet<Guid>> GetSealedIdsAsync()
+    {
+        return _chain.GetSealedRecordIdsAsync();
+    }
+
     /// <summary>
-    /// Bozulan kayit icin bir kez alarm, duzelen kayit icin bir kez "yeniden saglandi" olayi yazar.
+    /// Bozulan veya silinen kayit icin bir kez alarm, duzelen kayit icin bir kez "yeniden saglandi" olayi yazar.
     /// Ayni durum surdukce tekrar satir yazilmaz.
     /// </summary>
     public async Task RecordIncidentsAsync(
@@ -70,17 +76,19 @@ public class IntegrityService
                 .Where(d => d.KayitId != null
                             && ids.Contains((Guid)d.KayitId)
                             && (d.Olay == DenetimOlaylari.ManipulasyonAlarmi
+                                || d.Olay == DenetimOlaylari.KayitSilinmis
                                 || d.Olay == DenetimOlaylari.ButunlukYenidenSaglandi))
                 .OrderBy(d => d.Id)
                 .Select(d => new { d.KayitId, d.Olay })
                 .ToListAsync();
 
             // Olay sirasina gore hangi kayitlarda alarm hala "acik"?
+            // Silinip sonra geri yuklenen kayit da, dogrulaninca "yeniden saglandi" ile kapanir.
             var acikAlarm = new HashSet<Guid>();
             foreach (var o in olaylar)
             {
                 var id = o.KayitId!.Value;
-                if (o.Olay == DenetimOlaylari.ManipulasyonAlarmi)
+                if (o.Olay == DenetimOlaylari.ManipulasyonAlarmi || o.Olay == DenetimOlaylari.KayitSilinmis)
                 {
                     acikAlarm.Add(id);
                 }
@@ -119,6 +127,92 @@ public class IntegrityService
                     _logger.LogInformation("Butunluk yeniden saglandi: kayit {KayitId}.", id);
                     degisti = true;
                 }
+            }
+
+            if (degisti)
+            {
+                await _db.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Zincirde muhurlu ama SQL'de olmayan kayitlar icin bir kez KAYIT_SILINMIS alarmi yazar.
+    /// Onayli toplu silmeyle (MesruSilinenler) kaldirilan kayitlar alarm sayilmaz.
+    /// </summary>
+    public async Task RecordDeletionsAsync(
+        HashSet<Guid> muhurluIdler,
+        IReadOnlyCollection<Guid> mevcutIdler,
+        string? kullanici)
+    {
+        if (muhurluIdler.Count == 0)
+        {
+            return;
+        }
+
+        await Gate.WaitAsync();
+        try
+        {
+            var mesru = await _db.MesruSilinenler
+                .AsNoTracking()
+                .Select(m => m.KayitId)
+                .ToListAsync();
+
+            var eksik = muhurluIdler
+                .Except(mevcutIdler)
+                .Except(mesru)
+                .ToList();
+
+            if (eksik.Count == 0)
+            {
+                return;
+            }
+
+            var olaylar = await _db.DenetimKayitlari
+                .AsNoTracking()
+                .Where(d => d.KayitId != null
+                            && eksik.Contains((Guid)d.KayitId)
+                            && (d.Olay == DenetimOlaylari.KayitSilinmis
+                                || d.Olay == DenetimOlaylari.ButunlukYenidenSaglandi))
+                .OrderBy(d => d.Id)
+                .Select(d => new { d.KayitId, d.Olay })
+                .ToListAsync();
+
+            var acikAlarm = new HashSet<Guid>();
+            foreach (var o in olaylar)
+            {
+                var id = o.KayitId!.Value;
+                if (o.Olay == DenetimOlaylari.KayitSilinmis)
+                {
+                    acikAlarm.Add(id);
+                }
+                else
+                {
+                    acikAlarm.Remove(id);
+                }
+            }
+
+            var degisti = false;
+            foreach (var id in eksik)
+            {
+                if (acikAlarm.Contains(id))
+                {
+                    continue; // alarm zaten acik, tekrar yazilmaz
+                }
+
+                _db.DenetimKayitlari.Add(new DenetimKaydi
+                {
+                    Olay = DenetimOlaylari.KayitSilinmis,
+                    KayitId = id,
+                    Kullanici = kullanici,
+                    Detay = "Zincirde mühürlü kayıt SQL'de bulunamıyor ve onaylı toplu silme listesinde yok (doğrudan silinmiş olabilir)."
+                });
+                _logger.LogWarning("Silinen kayit alarmi: {KayitId} zincirde muhurlu ama SQL'de yok.", id);
+                degisti = true;
             }
 
             if (degisti)

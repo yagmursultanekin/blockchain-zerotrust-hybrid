@@ -2,7 +2,7 @@
 
 > **Slogan:** Veriniz değişirse, zincir bilir.
 > **Son güncelleme:** 16 Aralık 2026
-> **Durum:** Geliştirme sürüyor. Çekirdek sistem, Multi-Sig ve olay dinleyici (UC07) çalışıyor. Silinen kayıt tespiti, performans ölçümü, otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
+> **Durum:** Geliştirme sürüyor. Çekirdek sistem, Multi-Sig, olay dinleyici (UC07) ve silinen kayıt tespiti çalışıyor. Performans ölçümü, otomatik testlerin genişletilmesi, rapor ve sunum hazırlığı kaldı.
 > **Not:** Bu dosyada hiçbir gizli değer (anahtar, parola) yoktur. Yalnızca gizli ayarların **adları** listelenmiştir.
 
 ## İçindekiler
@@ -125,6 +125,7 @@
 - Böylece olayın başı ve sonu denetim izinde kalıcı görünür.
 - `IntegrityMonitor`, kimse sayfayı açmasa da **her 30 saniyede** (`Monitor:IntervalSeconds`) tüm kayıtları tarar ve olayı "sistem (arka plan)" adıyla yazar.
 - Aynı anda iki kaynak (istek ve arka plan) alarm yazmasın diye işlem **sıraya** alınır (semaphore).
+- **Silinen kayıt:** İzleyici her turda zincirdeki `HashSealed` günlüğünden mühürlü tüm kimlikleri okur. "Zincirde mühürlü, SQL'de yok ve `MesruSilinenler`'de de yok" olan kayıt için **tek** `KAYIT_SILINMIS` satırı yazılır. Kayıt aynı değerlerle geri yüklenirse doğrulanınca `BUTUNLUK_YENIDEN_SAGLANDI` ile alarm kapanır. Sıra önemli: önce zincirdeki kimlikler, sonra SQL satırları okunur (aradan eklenen yeni kayıt yanlışlıkla silinmiş sayılmaz).
 
 ### 3.4 Kayıt güncelleme (UC01)
 
@@ -256,7 +257,7 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 
 **Göçler (migrations):** `IlkKimlikSemasi`, `KurumsalKayitTablosu`, `MuhurAlanlari`, `DenetimIzi`, `KritikTalepler`, `OlayDinleyici`.
 
-**Denetim olayları:** `MUHURLEME`, `KAYIT_GUNCELLENDI`, `MANIPULASYON_ALARMI`, `BUTUNLUK_YENIDEN_SAGLANDI`, `KRITIK_TALEP_ACILDI`, `KRITIK_ONAY_VERILDI`, `KRITIK_TALEP_ONAYLANDI`, `KRITIK_TALEP_UYGULANDI`, `KRITIK_PARAMETRE_ALARMI`.
+**Denetim olayları:** `MUHURLEME`, `KAYIT_GUNCELLENDI`, `MANIPULASYON_ALARMI`, `BUTUNLUK_YENIDEN_SAGLANDI`, `KRITIK_TALEP_ACILDI`, `KRITIK_ONAY_VERILDI`, `KRITIK_TALEP_ONAYLANDI`, `KRITIK_TALEP_UYGULANDI`, `KRITIK_PARAMETRE_ALARMI`, `KAYIT_SILINMIS`.
 
 **Hash kanonik biçimleri (HMAC-SHA256, anahtar `Hash:Key`):**
 
@@ -296,7 +297,7 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | FR01 | Veri girişi/güncelleme + hash üretimi | ✅ | `KayitlarController` POST/PUT, `HashService` |
 | FR02 | Hash'in zincire mühürlenmesi | ✅ | `ChainService.SealAsync`, `HashRegistry.seal` |
 | FR03 | Veri doğrulama | ✅ | `IntegrityService.VerifyAsync`, `GET /api/kayitlar` |
-| FR04 | Manipülasyon alarmı ve veri akışını kesme | ✅ | Bozuk kayıtta veri gizlenir, alarm + denetim izi, arka plan izleyici |
+| FR04 | Manipülasyon alarmı ve veri akışını kesme | ✅ | Bozuk kayıtta veri gizlenir, alarm + denetim izi, arka plan izleyici. SQL'den silinen kayıt için `KAYIT_SILINMIS` alarmı |
 | FR05 | Kritik işlem talebi (hemen uygulanmaz) | ✅ | `POST /api/kritik-islemler/toplu-silme` |
 | FR06 | 3/4 yönetici onayı | ✅ | Kontrat + API + arayüz, 4 yönetici cüzdanıyla uçtan uca doğrulandı |
 | FR07 | Denetim izi | ✅ | `DenetimKayitlari`, `GET /api/denetim`, arayüz kartı. (Zincire özetlenmesi gelecek çalışma) |
@@ -326,6 +327,8 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 
 **HashServiceTests kapsamı:** aynı veri aynı hash, tutar/sürüm değişince hash değişir, farklı anahtar farklı hash (tahmin direnci), alan sınırı kaydırma, Unicode farklı gösterimi aynı hash, `Verify` değiştirilmiş veriyi yakalar, kısa anahtar reddedilir.
 
+**Silinen kayıt tespiti (manuel doğrulandı):** SQL'den doğrudan silinen kayıt için en geç bir izleme turunda tek `KAYIT_SILINMIS` satırı yazılır (tekrar yazılmaz). Onaylı toplu silmeyle giden kayıtlar alarm üretmez. Silinen satır aynı değerlerle geri yüklenince `BUTUNLUK_YENIDEN_SAGLANDI` yazılır. ✅
+
 **Olay dinleyici (manuel doğrulandı):** üçüncü onayda otomatik silme, API yeniden başlatınca çift uygulama olmaması, işaretçi sıfırlanınca çift uygulama olmaması, SQL'de talebin departmanı değiştirilince silmenin engellenmesi ve `KRITIK_PARAMETRE_ALARMI`. ✅
 
 **Henüz yok:** `IntegrityService`/denetleyici/dinleyici için otomatik testler (zincir servisi somut sınıf, soyutlama gerekir), performans ölçüm tablosu.
@@ -348,6 +351,7 @@ Adresler `appsettings.json` içinde (`Chain:HashRegistryAddress`, `Chain:MultiSi
 | 10 | Multi-Sig: yönetici cüzdan eşleştirmesi, talep/onay API'si, parametre bütünlüğü, "Kritik İşlemler" kartı, migration | ✅ 4 yönetici ile uçtan uca doğrulandı |
 | 11 | Bağımlılık güvenlik yamaları (OpenApi, Pkcs, Bcl.Cryptography, Identity) | ✅ |
 | 12 | Olay dinleyici (UC07): `RequestExecutedListener`, `ZincirIsaretleri` ve `MesruSilinenler` tabloları, `OlayDinleyici` göçü, parametre manipülasyonu testi | ✅ |
+| 13 | Silinen kayıt tespiti (12.2): `HashSealed` günlüğü ile SQL karşılaştırması, `KAYIT_SILINMIS` alarmı, meşru silme istisnası, geri yüklemede alarmın kapanması | ✅ |
 
 ---
 
@@ -358,7 +362,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 | Öncelik | İş | Kapsam | Süre |
 |---|---|---|---|
 | 1 | ~~Olay dinleyici (UC07)~~ | Tamamlandı (bölüm 11, aşama 12) | ✅ |
-| 2 | **Silinen kayıt tespiti** | Zincirdeki `HashSealed` günlüğü ile SQL'i karşılaştırır (aşağıda ayrıntı) | 1 oturum |
+| 2 | ~~Silinen kayıt tespiti~~ | Tamamlandı (bölüm 11, aşama 13) | ✅ |
 | 3 | ~~Multi-Sig uçtan uca doğrulama~~ | Tamamlandı | ✅ |
 | 4 | Performans ölçümü (NFR03) | 10/50/100 kayıtta doğrulama süresi, mühürleme süresi, gas tablosu | 0,5 oturum |
 | 5 | README ve çalıştırma betiği | Başkası projeyi çalıştırabilsin (bölüm 17'den türetilir) | 0,5 oturum |
@@ -379,11 +383,13 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 
 **Test sonucu:** İşaretçi sıfırlanıp API yeniden başlatıldığında olay yeniden okunur ama ikinci silme yapılmaz. SQL'de talebin departmanı değiştirilip üçüncü onay doğrudan zincire gönderildiğinde (`cast send`) silme yapılmaz ve `KRITIK_PARAMETRE_ALARMI` yazılır. Not: bu durumda talep zincirde "uygulandı", SQL'de `Uygulandi = 0` kalır (işaretçi ilerlediği için olay yeniden işlenmez). Bu, Tartışma bölümüne yazılabilecek bir sınırlılıktır.
 
-### 12.2 Silinen kayıt tespiti
+### 12.2 Silinen kayıt tespiti (uygulandı)
 
 - **Mevcut açık:** `IntegrityMonitor` yalnızca SQL'de var olan satırlara bakar. Biri bir satırı tamamen silerse alarm üretilmez.
 - **Çözüm:** `HashRegistry`'deki `HashSealed` olay günlüğünden mühürlenmiş tüm kayıt kimlikleri okunur. "Zincirde mühürlü ama SQL'de yok" olanlar için `KAYIT_SILINMIS` alarmı yazılır.
-- Dinleyicinin kendi uyguladığı meşru toplu silmeler alarm sayılmasın diye, silinen kimlikler ayrı bir tabloda (örn. `MesruSilinenler`) tutulur.
+- Dinleyicinin kendi uyguladığı meşru toplu silmeler alarm sayılmasın diye, silinen kimlikler ayrı bir tabloda (`MesruSilinenler`) tutulur.
+- **Uygulama:** `ChainService.GetSealedRecordIdsAsync` (olay günlüğü), `IntegrityService.RecordDeletionsAsync` (karşılaştırma ve tek alarm), `IntegrityMonitor` (her turda önce zincir, sonra SQL). Yeni tablo gerekmedi.
+- **Test sonucu:** SQL'den silinen kayıt için tek `KAYIT_SILINMIS` satırı, meşru toplu silmede alarm yok, geri yüklemede alarm kapanır.
 
 ---
 
@@ -437,7 +443,7 @@ Sunuma yaklaşık 10 gün kala önerilen sıra. Süreler tahmindir.
 1. **Yönetici anahtarları sunucuda:** Prototipte onayları API imzalar. Sunucuyu ele geçiren biri tek başına üç onay üretebilir. Zincirdeki 3/4 kuralı korunur ama anahtar saklama zayıflar. Gerçek ortamda donanım cüzdanı veya tarayıcı cüzdanı (MetaMask) ile istemci tarafı imzalama gerekir.
 2. **Tek yazıcı cüzdan:** Hash mühürleme yetkisi tek bir hesapta. Bu anahtarı ele geçiren sahte mühür üretebilir.
 3. **Denetim izi SQL'de:** Veritabanına erişimi olan biri denetim satırını değiştirebilir veya silebilir. Çözüm: denetim izinin özetini de zincire yazmak.
-4. **Silinen kayıt:** SQL'den doğrudan silinen satır henüz alarm üretmiyor (12.2 ile kapatılacak). Kapatılana kadar sınırlılık olarak anılır.
+4. **Silinen kayıt tespiti ölçeklenmesi:** Tespit her turda zincirin tüm `HashSealed` günlüğünü okur. Prototip için yeterli, çok büyük kayıt sayısında artımlı okuma (son işlenen blok) gerekir. Tespit gecikmesi izleme aralığı kadardır (varsayılan 30 sn).
 5. **HMAC anahtarı:** Kaybedilirse doğrulama yapılamaz, sızarsa tahmin saldırısı mümkün olur. Anahtar rotasyonu yok. Üretimde HSM veya Key Vault önerilir.
 6. **Doğrulama yalnızca API'de:** HMAC anahtarı gizli olduğu için üçüncü taraflar bağımsız doğrulama yapamaz (kamu doğrulanabilirliği yok).
 7. **Gizlilik:** Hash bütünlük sağlar, gizlilik sağlamaz. SQL'deki ham veri şifreli değil (TDE / Always Encrypted önerilir).
@@ -534,6 +540,7 @@ Kontrol: `cast call <HashRegistryAdresi> "writer()(address)" --rpc-url http://12
 10. **Parametre manipülasyonu:** SQL'de talebin departmanını değiştir, **"Parametre bütünlüğü bozulmuş"** ve onay engellenir.
 11. **Otomatik uygulama:** Üçüncü onaydan birkaç saniye sonra silme kendiliğinden uygulanır (kayıtlar kaybolur, denetim izinde `KRITIK_TALEP_UYGULANDI`). API'yi kapat-aç, işlem iki kez uygulanmaz.
 11b. **Parametre saldırısı:** SQL'de talebin departmanını değiştir, üçüncü onayı doğrudan zincire gönder (`cast send`, Git Bash). Silme **yapılmaz**, denetim izinde `KRITIK_PARAMETRE_ALARMI` görünür.
+11c. **Silinen kayıt:** SQL'den bir kaydı doğrudan sil (`DELETE FROM dbo.Kayitlar WHERE ...`). En geç 30-40 sn içinde denetim izinde `KAYIT_SILINMIS` alarmı. Aynı kaydı aynı değerlerle geri yükle, "Bütünlük yeniden sağlandı".
 12. **Kapanış:** Sınırlılıklar ve gelecek çalışmalar (anahtarlar, cüzdan imzası, denetim izinin zincire yazılması).
 
 ---
@@ -561,6 +568,7 @@ Arayüz değiştikçe eskimemesi için bunlar **en sonda tek oturumda** alınır
 | 15-parametre-bozuk | "Parametre bütünlüğü bozulmuş" | 4.5 |
 | 16-kritik-uygulandi | "Uygulandı", silinen kayıt sayısı | 4.6 |
 | 16b-parametre-alarmi | `KRITIK_PARAMETRE_ALARMI` denetim satırı (SQL'de değiştirilen talep) | 4.5 |
+| 16c-kayit-silinmis | `KAYIT_SILINMIS` denetim satırı (SQL'den silinen kayıt) | 4.5 |
 | 17-dotnet-test | `dotnet test`, 8 test geçti | 4.5 |
 | 18-forge-test | 18 test geçti (**mevcut**: `Test_sonuçları.png`) | 4.5.1 (Şekil 4.1) |
 | 19-bagimlilik-taramasi | "Güvenlik açığı olan paket yok" | 4.5.2 |
@@ -648,6 +656,7 @@ dotnet ef database update
 | `dotnet ef` bulunamadı veya sürüm uyumsuz | `dotnet tool uninstall --global dotnet-ef`, sonra `dotnet tool install --global dotnet-ef --version 10.0.14`. 11.x sürümü .NET 10 projesiyle uyumsuz |
 | `cast send` PowerShell'de bulunamıyor | `cast` yalnızca Git Bash'te çalışır, klasör önemli değil. Bulunamazsa `export PATH="$PATH:$HOME/.foundry/bin"` |
 | Dinleyici zincir sıfırlandıktan sonra çalışmıyor | Anvil sıfırlandıysa eski işaretçi zincirin blok sayısından büyük kalır. Konsolda uyarı çıkar. `DELETE FROM dbo.ZincirIsaretleri;` çalıştır |
+| Eski kayıtlar için `KAYIT_SILINMIS` satırları görünüyor | Beklenen davranış. Zincir mühürleri hatırlıyor ama SQL'de satır yok (örn. `DELETE FROM dbo.Kayitlar` ile temizlenenler). Temiz demo için Anvil durumunu da sıfırlayıp kontratları yeniden yükle |
 
 ---
 

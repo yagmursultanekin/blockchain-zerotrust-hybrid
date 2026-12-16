@@ -5,7 +5,8 @@ namespace ZeroTrust.Api.Services;
 
 /// <summary>
 /// Arka planda belirli araliklarla (varsayilan 30 sn) tum kayitlari zincirle karsilastirir.
-/// Kimse sayfayi acmasa da veri manipulasyonu tespit edilir ve denetim izine yazilir (FR04).
+/// Kimse sayfayi acmasa da veri manipulasyonu ve dogrudan SQL'den silinen kayitlar tespit edilir
+/// ve denetim izine yazilir (FR04).
 /// </summary>
 public class IntegrityMonitor : BackgroundService
 {
@@ -48,14 +49,22 @@ public class IntegrityMonitor : BackgroundService
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var integrity = scope.ServiceProvider.GetRequiredService<IntegrityService>();
 
+            // Sira onemli: once zincirdeki muhurlu kimlikler, sonra SQL satirlari okunur.
+            // Boylece tam bu arada eklenen yeni bir kayit yanlislikla "silinmis" sayilmaz.
+            var muhurluIdler = await integrity.GetSealedIdsAsync();
             var kayitlar = await db.Kayitlar.AsNoTracking().ToListAsync(ct);
-            if (kayitlar.Count == 0)
+
+            if (kayitlar.Count > 0)
             {
-                return;
+                var durumlar = await integrity.VerifyAllAsync(kayitlar);
+                await integrity.RecordIncidentsAsync(kayitlar, durumlar, "sistem (arka plan)");
             }
 
-            var durumlar = await integrity.VerifyAllAsync(kayitlar);
-            await integrity.RecordIncidentsAsync(kayitlar, durumlar, "sistem (arka plan)");
+            // Tablo tamamen bosalsa bile silinen kayitlar tespit edilir
+            await integrity.RecordDeletionsAsync(
+                muhurluIdler,
+                kayitlar.Select(k => k.Id).ToList(),
+                "sistem (arka plan)");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
