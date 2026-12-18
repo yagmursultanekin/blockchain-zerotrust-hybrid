@@ -22,6 +22,7 @@ public static class DenetimOlaylari
     public const string KritikTalepUygulandi = "KRITIK_TALEP_UYGULANDI";
     public const string KritikParametreAlarmi = "KRITIK_PARAMETRE_ALARMI";
     public const string KayitSilinmis = "KAYIT_SILINMIS";
+    public const string ProfilGuncellendi = "PROFIL_GUNCELLENDI";   // <- yeni
 }
 
 public static class Durumlar

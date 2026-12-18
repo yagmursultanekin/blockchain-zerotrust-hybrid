@@ -120,6 +120,34 @@ using (var scope = app.Services.CreateScope())
             await userManager.AddToRoleAsync(admin, Roles.SistemYoneticisi);
         }
     }
+
+    // Demo icin standart kullanici (yetki ayrimini gostermek icin): bilgiler yalnizca user-secrets'ten okunur
+    var userEmail = app.Configuration["Seed:UserEmail"];
+    var userPassword = app.Configuration["Seed:UserPassword"];
+    if (!string.IsNullOrEmpty(userEmail) && !string.IsNullOrEmpty(userPassword))
+    {
+        if (await userManager.FindByEmailAsync(userEmail) is null)
+        {
+            var standart = new IdentityUser { UserName = userEmail, Email = userEmail, EmailConfirmed = true };
+            var olusturuldu = await userManager.CreateAsync(standart, userPassword);
+            if (olusturuldu.Succeeded)
+            {
+                await userManager.AddToRoleAsync(standart, Roles.StandartKullanici);
+                app.Logger.LogInformation("Standart kullanici olusturuldu: {Email}", userEmail);
+            }
+            else
+            {
+                foreach (var hata in olusturuldu.Errors)
+                {
+                    app.Logger.LogError("Standart kullanici olusturulamadi: {Hata}", hata.Description);
+                }
+            }
+        }
+    }
+    else
+    {
+        app.Logger.LogWarning("Seed:UserEmail veya Seed:UserPassword ayari yok; standart kullanici olusturulmadi.");
+    }
 }
 
 // Acilista: ayarlardaki yonetici cuzdanlari kontratta gercekten yonetici mi?

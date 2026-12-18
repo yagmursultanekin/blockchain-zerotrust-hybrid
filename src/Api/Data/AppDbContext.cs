@@ -14,6 +14,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<KritikTalep> KritikTalepler => Set<KritikTalep>();
         public DbSet<ZincirIsaretcisi> ZincirIsaretleri => Set<ZincirIsaretcisi>();
     public DbSet<MesruSilinen> MesruSilinenler => Set<MesruSilinen>();
+    public DbSet<KullaniciProfili> KullaniciProfilleri => Set<KullaniciProfili>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -59,6 +60,17 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         {
             e.HasKey(m => m.Id);
             e.HasIndex(m => m.KayitId);
+        });
+                builder.Entity<KullaniciProfili>(e =>
+        {
+            e.HasKey(p => p.UserId);
+            e.Property(p => p.UserId).HasMaxLength(450);   // AspNetUsers.Id ile aynı tip
+            e.Property(p => p.Ad).IsRequired().HasMaxLength(100);
+            e.Property(p => p.Soyad).IsRequired().HasMaxLength(100);
+            e.Property(p => p.Maas).HasPrecision(18, 2);
+            e.HasOne<IdentityUser>().WithOne()
+                .HasForeignKey<KullaniciProfili>(p => p.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

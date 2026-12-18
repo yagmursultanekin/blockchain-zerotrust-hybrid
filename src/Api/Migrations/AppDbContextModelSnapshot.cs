@@ -312,6 +312,34 @@ namespace ZeroTrust.Api.Migrations
                     b.ToTable("KritikTalepler");
                 });
 
+            modelBuilder.Entity("ZeroTrust.Api.Models.KullaniciProfili", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Ad")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("GuncellemeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Maas")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Soyad")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("KullaniciProfilleri");
+                });
+
             modelBuilder.Entity("ZeroTrust.Api.Models.KurumsalKayit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -438,6 +466,15 @@ namespace ZeroTrust.Api.Migrations
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ZeroTrust.Api.Models.KullaniciProfili", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithOne()
+                        .HasForeignKey("ZeroTrust.Api.Models.KullaniciProfili", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
