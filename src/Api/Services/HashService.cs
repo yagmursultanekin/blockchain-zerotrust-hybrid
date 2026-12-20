@@ -29,13 +29,20 @@ public class HashService
     {
         // Kayit numarasi ve surum de ozete katilir; metin alanlari uzunluk onekli yazilir,
         // boylece alan sinirlarini kaydirarak ayni metni uretmek mumkun olmaz.
+        // Calisana bagli kayitlar "v2" ile sahibini de (UserId) icerir: kaydi baska calisana atamak hash'i bozar.
+        // Sahibi olmayan eski kayitlar "v1" ile eskisi gibi hesaplanir (mevcut muhurler gecerli kalir).
         var canonical = string.Join("|",
-            "v1",
+            kayit.UserId is null ? "v1" : "v2",
             kayit.Id.ToString("N"),
             kayit.Surum.ToString(CultureInfo.InvariantCulture),
             Field(kayit.Ad),
             Field(kayit.Departman),
             kayit.Tutar.ToString("0.0000", CultureInfo.InvariantCulture));
+
+        if (kayit.UserId is not null)
+        {
+            canonical += "|" + Field(kayit.UserId);
+        }
 
         return HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(canonical));
     }

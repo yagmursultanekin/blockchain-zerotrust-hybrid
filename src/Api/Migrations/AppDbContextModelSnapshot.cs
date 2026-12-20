@@ -220,6 +220,40 @@ namespace ZeroTrust.Api.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("ZeroTrust.Api.Models.Bildirim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Okundu")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OlusturmaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Veri")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Okundu", "OlusturmaUtc");
+
+                    b.ToTable("Bildirimler");
+                });
+
             modelBuilder.Entity("ZeroTrust.Api.Models.DenetimKaydi", b =>
                 {
                     b.Property<long>("Id")
@@ -323,12 +357,21 @@ namespace ZeroTrust.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("Durum")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Aktif");
+
+                    b.Property<bool>("EpostaGuncellendi")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("GuncellemeUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<decimal?>("Maas")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                    b.Property<bool>("ParolaGuncellendi")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Soyad")
                         .IsRequired()
@@ -373,7 +416,13 @@ namespace ZeroTrust.Api.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Kayitlar");
                 });
@@ -400,6 +449,47 @@ namespace ZeroTrust.Api.Migrations
                     b.HasIndex("KayitId");
 
                     b.ToTable("MesruSilinenler");
+                });
+
+            modelBuilder.Entity("ZeroTrust.Api.Models.TalepAyrinti", b =>
+                {
+                    b.Property<long>("TalepId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Ad")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Departman")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal?>("EskiMaas")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("HedefKayitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("HedefUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Soyad")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("YeniMaas")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("TalepId");
+
+                    b.ToTable("TalepAyrintilari");
                 });
 
             modelBuilder.Entity("ZeroTrust.Api.Models.ZincirIsaretcisi", b =>
@@ -462,6 +552,15 @@ namespace ZeroTrust.Api.Migrations
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ZeroTrust.Api.Models.Bildirim", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
                         .WithMany()

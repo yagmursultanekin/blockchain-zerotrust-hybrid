@@ -18,24 +18,56 @@ const auditCard = document.getElementById('audit-card');
 const auditBody = document.getElementById('audit-body');
 const auditEmpty = document.getElementById('audit-empty');
 
-const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
-const EVENT_LABELS = {
-  MUHURLEME: 'Hash mühürlendi',
-  KAYIT_GUNCELLENDI: 'Kayıt güncellendi',
-  MANIPULASYON_ALARMI: 'Manipülasyon alarmı',
-  BUTUNLUK_YENIDEN_SAGLANDI: 'Bütünlük yeniden sağlandı'
+// Profil kartı
+const profForm = document.getElementById('profile-form');
+const profAd = document.getElementById('p-ad');
+const profSoyad = document.getElementById('p-soyad');
+const profEmail = document.getElementById('p-email');
+const profMaas = document.getElementById('p-maas');
+const profPass = document.getElementById('p-pass');
+const profPassWrap = document.getElementById('p-pass-wrap');
+const profHint = document.getElementById('p-hint');
+const profMsg = document.getElementById('profile-msg');
+
+// Parola değiştirme kartı
+const pwForm = document.getElementById('password-form');
+const pwCurrent = document.getElementById('pw-current');
+const pwNew = document.getElementById('pw-new');
+const pwRepeat = document.getElementById('pw-repeat');
+const pwMsg = document.getElementById('password-msg');
+
+// Para birimi seçili dile göre biçimlenir (kritik.js de aynı nesneyi kullanabilir)
+const money = {
+  format: (value) =>
+    new Intl.NumberFormat(i18n.locale(), { style: 'currency', currency: 'TRY' }).format(value)
 };
+
 const EVENT_CLASSES = {
   MUHURLEME: 'status ok',
   KAYIT_GUNCELLENDI: 'status ok',
   MANIPULASYON_ALARMI: 'status bad',
-  BUTUNLUK_YENIDEN_SAGLANDI: 'status pending'
+  BUTUNLUK_YENIDEN_SAGLANDI: 'status pending',
+  KRITIK_PARAMETRE_ALARMI: 'status bad',
+  KAYIT_SILINMIS: 'status bad'
 };
 const REFRESH_MS = 15000;
+const ADMIN_TABS = ['talep', 'denetim'];
 
 let isAdmin = false;
 let refreshTimer = null;
 let editing = null;
+let activeTab = 'kayitlar';
+
+// Dil değişince yeniden çizebilmek için son veriler burada tutulur
+const uiState = {
+  email: '',
+  roles: [],
+  records: [],
+  verifyMs: null,
+  unavailable: false,
+  audit: [],
+  profile: null
+};
 
 function show(isLoggedIn) {
   loginView.hidden = isLoggedIn;
@@ -45,6 +77,36 @@ function show(isLoggedIn) {
 function setMessage(el, text, kind) {
   el.textContent = text;
   el.className = kind ? 'msg ' + kind : 'msg';
+}
+
+// Sekme değiştirme: yalnızca seçilen panel görünür. Yönetici sekmeleri yöneticiye açık.
+function showTab(name) {
+  if (ADMIN_TABS.includes(name) && !isAdmin) name = 'kayitlar';
+  activeTab = name;
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.setAttribute('aria-selected', String(btn.dataset.tab === name));
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.hidden = panel.id !== 'panel-' + name;
+  });
+}
+
+// Sunucu mesajı yalnızca Türkçe; İngilizce modda istemci metni kullanılır
+function serverMessage(body, fallbackKey) {
+  const fromServer = i18n.getLang() === 'tr' ? body.mesaj : null;
+  return fromServer || i18n.t(fallbackKey);
+}
+
+function roleName(role) {
+  const key = 'role.' + role;
+  const text = i18n.t(key);
+  return text === key ? role : text;
+}
+
+function eventLabel(code) {
+  const key = 'event.' + code;
+  const text = i18n.t(key);
+  return text === key ? code : text;
 }
 
 function startAutoRefresh() {
@@ -62,13 +124,23 @@ function stopAutoRefresh() {
   }
 }
 
+function updateFormTexts() {
+  if (editing) {
+    formTitle.textContent = i18n.t('rec.editTitle', { v: editing.surum });
+    submitBtn.textContent = i18n.t('rec.update');
+  } else {
+    formTitle.textContent = i18n.t('rec.newTitle');
+    submitBtn.textContent = i18n.t('rec.save');
+  }
+}
+
 function startEdit(k) {
+  showTab('kayitlar');
   editing = { id: k.id, surum: k.surum };
   recordForm.ad.value = k.ad;
   recordForm.departman.value = k.departman;
   recordForm.tutar.value = k.tutar;
-  formTitle.textContent = 'Kaydı Düzenle (sürüm ' + k.surum + ')';
-  submitBtn.textContent = 'Güncelle';
+  updateFormTexts();
   cancelBtn.hidden = false;
   setMessage(recordMsg, '', '');
   recordForm.ad.focus();
@@ -78,17 +150,24 @@ function startEdit(k) {
 function stopEdit() {
   editing = null;
   recordForm.reset();
-  formTitle.textContent = 'Yeni Kayıt';
-  submitBtn.textContent = 'Kaydet';
+  updateFormTexts();
   cancelBtn.hidden = true;
 }
 
-function endSession(message) {
+function endSession(message, kind = 'error') {
   stopAutoRefresh();
   stopEdit();
   sessionStorage.removeItem('token');
+  uiState.profile = null;
+  profForm.reset();
+  pwForm.reset();
+  profPassWrap.hidden = true;
+  setMessage(profMsg, '', '');
+  setMessage(pwMsg, '', '');
+  isAdmin = false;
+  showTab('kayitlar');
   show(false);
-  if (message) setMessage(errorBox, message, 'error');
+  if (message) setMessage(errorBox, message, kind);
 }
 
 async function api(path, options = {}) {
@@ -97,7 +176,7 @@ async function api(path, options = {}) {
   if (token) headers['Authorization'] = 'Bearer ' + token;
   const res = await fetch(path, { ...options, headers });
   if (res.status === 401 && path !== '/api/auth/login') {
-    endSession('Oturum süresi doldu, lütfen tekrar giriş yapın.');
+    endSession(i18n.t('session.expired'));
   }
   return res;
 }
@@ -114,16 +193,16 @@ function statusCell(k) {
   const badge = document.createElement('span');
   if (k.durum === 'Dogrulandi') {
     badge.className = 'status ok';
-    badge.textContent = 'Doğrulandı';
-    badge.title = 'Zincir işlemi: ' + (k.muhurTx || '');
+    badge.textContent = i18n.t('status.ok');
+    badge.title = i18n.t('status.okTitle', { tx: k.muhurTx || '' });
   } else if (k.durum === 'Bozulmus') {
     badge.className = 'status bad';
-    badge.textContent = 'Bütünlük hatası';
-    badge.title = 'SQL verisi zincirdeki mühürle uyuşmuyor.';
+    badge.textContent = i18n.t('status.bad');
+    badge.title = i18n.t('status.badTitle');
   } else {
     badge.className = 'status pending';
-    badge.textContent = 'Mühürsüz';
-    badge.title = 'Zincirde bu kayıt için mühür bulunamadı.';
+    badge.textContent = i18n.t('status.pending');
+    badge.title = i18n.t('status.pendingTitle');
   }
   td.append(badge);
   return td;
@@ -136,7 +215,7 @@ function actionCell(k) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'secondary small';
-    btn.textContent = 'Düzenle';
+    btn.textContent = i18n.t('rec.edit');
     btn.addEventListener('click', () => startEdit(k));
     td.append(btn);
   }
@@ -151,7 +230,7 @@ function renderRecords(records) {
     const tr = document.createElement('tr');
     if (k.durum === 'Bozulmus') {
       tr.className = 'tampered';
-      const blocked = cell('Erişim engellendi: bütünlük doğrulaması başarısız');
+      const blocked = cell(i18n.t('rec.blocked'));
       blocked.colSpan = 3;
       tr.append(blocked);
     } else {
@@ -163,7 +242,7 @@ function renderRecords(records) {
     }
     tr.append(
       cell(String(k.surum), 'num'),
-      cell(new Date(k.guncellemeTarihiUtc).toLocaleString('tr-TR')),
+      cell(new Date(k.guncellemeTarihiUtc).toLocaleString(i18n.locale())),
       statusCell(k),
       actionCell(k)
     );
@@ -171,44 +250,26 @@ function renderRecords(records) {
   }
 }
 
-function showAlarm(text) {
+function renderAlarm() {
+  let text = '';
+  if (uiState.unavailable) {
+    text = i18n.t('alarm.unavailable');
+  } else {
+    const broken = uiState.records.filter((k) => k.durum === 'Bozulmus').length;
+    if (broken > 0) text = i18n.t('alarm.broken', { n: broken });
+  }
   alarmEl.textContent = text;
   alarmEl.hidden = !text;
 }
 
-async function loadRecords() {
-  const res = await api('/api/kayitlar');
-
-  if (res.status === 503) {
-    const body = await res.json().catch(() => ({}));
-    renderRecords([]);
-    verifyInfo.textContent = '';
-    showAlarm(body.mesaj || 'Doğrulama yapılamadı, veri gösterilmedi.');
-    return;
-  }
-  if (!res.ok) return;
-
-  const records = await res.json();
-  renderRecords(records);
-
-  const broken = records.filter((k) => k.durum === 'Bozulmus').length;
-  showAlarm(broken > 0
-    ? 'Güvenlik alarmı: ' + broken + ' kayıtta SQL verisi blokzincirdeki mühürle uyuşmuyor. ' +
-      'İlgili kayıtların içeriği güvenlik nedeniyle gösterilmiyor.'
-    : '');
-
-  const ms = res.headers.get('X-Dogrulama-Suresi-Ms');
-  verifyInfo.textContent = records.length > 0 && ms !== null
-    ? records.length + ' kayıt blokzincire karşı ' + ms + ' ms içinde doğrulandı. Sayfa 15 saniyede bir yenilenir.'
+function renderVerifyInfo() {
+  const visible = !uiState.unavailable && uiState.records.length > 0 && uiState.verifyMs !== null;
+  verifyInfo.textContent = visible
+    ? i18n.t('verify.info', { n: uiState.records.length, ms: uiState.verifyMs })
     : '';
 }
 
-async function loadAudit() {
-  if (!isAdmin) return;
-  const res = await api('/api/denetim');
-  if (!res.ok) return;
-
-  const items = await res.json();
+function renderAudit(items) {
   auditBody.replaceChildren();
   auditEmpty.hidden = items.length > 0;
 
@@ -218,17 +279,95 @@ async function loadAudit() {
     const eventTd = document.createElement('td');
     const badge = document.createElement('span');
     badge.className = EVENT_CLASSES[d.olay] || 'status ok';
-    badge.textContent = EVENT_LABELS[d.olay] || d.olay;
+    badge.textContent = eventLabel(d.olay);
     eventTd.append(badge);
 
     tr.append(
-      cell(new Date(d.zamanUtc).toLocaleString('tr-TR')),
+      cell(new Date(d.zamanUtc).toLocaleString(i18n.locale())),
       eventTd,
       cell(d.kullanici || '-'),
       cell(d.detay || '')
     );
     auditBody.append(tr);
   }
+}
+
+function renderWho() {
+  whoEl.textContent = uiState.email;
+  rolesEl.textContent = uiState.roles.map(roleName).join(', ');
+}
+
+// Profil formunu sunucudan gelen değerlerle doldurur (yazılmakta olan metni ezmemek için yalnızca yüklemede/kayıtta)
+function fillProfileForm() {
+  const p = uiState.profile;
+  if (!p) return;
+  profAd.value = p.ad;
+  profSoyad.value = p.soyad;
+  profEmail.value = p.email;
+  profEmail.readOnly = !p.epostaDegistirilebilir;
+  profPass.value = '';
+  profPassWrap.hidden = true;
+}
+
+// Dile bağlı kısımlar: maaş gösterimi ve ipucu metni
+function renderProfileTexts() {
+  const p = uiState.profile;
+  if (!p) return;
+  profMaas.value = p.maas === null || p.maas === undefined ? '—' : money.format(p.maas);
+  const hint = i18n.t('profile.salaryHint') +
+    (p.epostaDegistirilebilir ? '' : ' ' + i18n.t('profile.emailLocked'));
+  profHint.textContent = hint;
+}
+
+function renderAll() {
+  renderRecords(uiState.records);
+  renderAlarm();
+  renderVerifyInfo();
+  renderAudit(uiState.audit);
+  renderWho();
+  renderProfileTexts();
+}
+
+async function loadRecords() {
+  const res = await api('/api/kayitlar');
+
+  if (res.status === 503) {
+    uiState.records = [];
+    uiState.verifyMs = null;
+    uiState.unavailable = true;
+    renderRecords([]);
+    renderAlarm();
+    renderVerifyInfo();
+    return;
+  }
+  if (!res.ok) return;
+
+  uiState.unavailable = false;
+  uiState.records = await res.json();
+  const ms = res.headers.get('X-Dogrulama-Suresi-Ms');
+  uiState.verifyMs = ms !== null ? ms : null;
+
+  renderRecords(uiState.records);
+  renderAlarm();
+  renderVerifyInfo();
+}
+
+async function loadAudit() {
+  if (!isAdmin) return;
+  const res = await api('/api/denetim');
+  if (!res.ok) return;
+
+  uiState.audit = await res.json();
+  renderAudit(uiState.audit);
+}
+
+// Kendi hesabım: sunucu kimliği belirteçten bulur, başka hesap istenemez
+async function loadMyProfile() {
+  const res = await api('/api/profil');
+  if (!res.ok) return;
+  uiState.profile = await res.json();
+  fillProfileForm();
+  renderProfileTexts();
 }
 
 async function loadProfile() {
@@ -238,11 +377,19 @@ async function loadProfile() {
   const roles = me.roller || [];
 
   isAdmin = roles.includes('SistemYoneticisi');
-  whoEl.textContent = me.email;
-  rolesEl.textContent = roles.join(', ');
+  uiState.email = me.email;
+  uiState.roles = roles;
+  renderWho();
+
+  // Yönetici sekmeleri ve kartları yalnızca yöneticiye görünür
+  document.querySelectorAll('[data-admin-only]').forEach((btn) => {
+    btn.hidden = !isAdmin;
+  });
   auditCard.hidden = !isAdmin;
+  showTab('kayitlar');
   show(true);
 
+  await loadMyProfile();
   await loadRecords();
   await loadAudit();
   startAutoRefresh();
@@ -259,7 +406,9 @@ loginForm.addEventListener('submit', async (e) => {
   loginForm.password.value = '';
 
   if (!res.ok) {
-    setMessage(errorBox, res.status === 401 ? 'E-posta veya parola hatalı.' : 'Bir hata oluştu.', 'error');
+    setMessage(errorBox,
+      res.status === 401 ? i18n.t('err.GIRIS_HATALI') : i18n.t('login.error'),
+      'error');
     return;
   }
 
@@ -268,10 +417,100 @@ loginForm.addEventListener('submit', async (e) => {
   await loadProfile();
 });
 
+// E-posta değişiyorsa parola alanı görünür
+profEmail.addEventListener('input', () => {
+  const p = uiState.profile;
+  if (!p) return;
+  const changed = profEmail.value.trim().toLowerCase() !== p.email.toLowerCase();
+  profPassWrap.hidden = !changed;
+  if (!changed) profPass.value = '';
+});
+
+profForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p = uiState.profile;
+  if (!p) return;
+
+  const emailNow = profEmail.value.trim();
+  const emailChanged = emailNow.toLowerCase() !== p.email.toLowerCase();
+  setMessage(profMsg, '', '');
+
+  // Maaş, kimlik veya rol gönderilmez; sunucu zaten bunları kabul etmez
+  const res = await api('/api/profil', {
+    method: 'PUT',
+    body: JSON.stringify({
+      ad: profAd.value,
+      soyad: profSoyad.value,
+      email: emailNow,
+      mevcutParola: emailChanged ? profPass.value : null
+    })
+  });
+  profPass.value = '';
+
+  if (res.status === 401) return;
+
+  const body = await res.json().catch(() => ({}));
+
+  if (res.ok) {
+    if (body.yenidenGirisGerekli) {
+      endSession(i18n.t('profile.relogin'), 'ok');
+      return;
+    }
+    uiState.profile = body;
+    fillProfileForm();
+    renderProfileTexts();
+    setMessage(profMsg, i18n.t('profile.saved'), 'ok');
+    return;
+  }
+
+  const key = 'err.' + body.kod;
+  const known = body.kod && i18n.t(key) !== key;
+  setMessage(profMsg, known ? i18n.t(key) : i18n.t('profile.invalid'), 'error');
+});
+
+// Parola değiştirme: eski parola + yeni parola iki kez
+pwForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setMessage(pwMsg, '', '');
+
+  const current = pwCurrent.value;
+  const next = pwNew.value;
+  const repeat = pwRepeat.value;
+
+  // Hızlı kontrol: eşleşmiyorsa sunucuya hiç gitmez (sunucu yine de kendisi kontrol eder)
+  if (next !== repeat) {
+    pwNew.value = '';
+    pwRepeat.value = '';
+    setMessage(pwMsg, i18n.t('err.PAROLALAR_UYUSMUYOR'), 'error');
+    return;
+  }
+
+  const res = await api('/api/profil/parola', {
+    method: 'POST',
+    body: JSON.stringify({ mevcutParola: current, yeniParola: next, yeniParolaTekrar: repeat })
+  });
+
+  // Parolalar ekranda kalmasın
+  pwForm.reset();
+
+  if (res.status === 401) return;
+
+  const body = await res.json().catch(() => ({}));
+
+  if (res.ok) {
+    endSession(i18n.t('password.changed'), 'ok');
+    return;
+  }
+
+  const key = 'err.' + body.kod;
+  const known = body.kod && i18n.t(key) !== key;
+  setMessage(pwMsg, known ? i18n.t(key) : i18n.t('profile.invalid'), 'error');
+});
+
 recordForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const isEdit = editing !== null;
-  setMessage(recordMsg, isEdit ? 'Güncelleniyor ve zincire mühürleniyor...' : 'Zincire mühürleniyor...', '');
+  setMessage(recordMsg, i18n.t(isEdit ? 'rec.updatingSealing' : 'rec.sealing'), '');
 
   const payload = {
     ad: recordForm.ad.value,
@@ -287,9 +526,7 @@ recordForm.addEventListener('submit', async (e) => {
 
   if (res.status === 201 || (isEdit && res.status === 200)) {
     stopEdit();
-    setMessage(recordMsg,
-      isEdit ? 'Kayıt güncellendi, yeni sürüm zincire mühürlendi.' : 'Kayıt eklendi ve zincire mühürlendi.',
-      'ok');
+    setMessage(recordMsg, i18n.t(isEdit ? 'rec.updated' : 'rec.added'), 'ok');
     await loadRecords();
     await loadAudit();
     return;
@@ -299,16 +536,16 @@ recordForm.addEventListener('submit', async (e) => {
 
   const body = await res.json().catch(() => ({}));
   if (res.status === 400) {
-    setMessage(recordMsg, 'Girilen bilgiler geçersiz, lütfen kontrol edin.', 'error');
+    setMessage(recordMsg, i18n.t('rec.invalid'), 'error');
   } else if (res.status === 404) {
-    setMessage(recordMsg, 'Kayıt bulunamadı.', 'error');
+    setMessage(recordMsg, i18n.t('rec.notFound'), 'error');
   } else if (res.status === 409 || res.status === 503) {
-    setMessage(recordMsg, body.mesaj || 'İşlem yapılamadı.', 'error');
+    setMessage(recordMsg, serverMessage(body, 'rec.conflict'), 'error');
     await loadRecords();
   } else if (res.status === 502) {
-    setMessage(recordMsg, body.mesaj || 'Zincire mühürlenemedi, değişiklik yapılmadı. Blokzincir (Anvil) çalışıyor mu?', 'error');
+    setMessage(recordMsg, serverMessage(body, 'rec.sealFailed'), 'error');
   } else {
-    setMessage(recordMsg, 'İşlem başarısız.', 'error');
+    setMessage(recordMsg, i18n.t('rec.failed'), 'error');
   }
 });
 
@@ -318,6 +555,26 @@ cancelBtn.addEventListener('click', () => {
 });
 
 logoutBtn.addEventListener('click', () => endSession(''));
+
+// Sekme düğmeleri
+document.querySelectorAll('[data-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => showTab(btn.dataset.tab));
+});
+
+// Dil düğmeleri: TR ve EN yan yana durur, tıklanan dil seçilir
+document.querySelectorAll('[data-lang-set]').forEach((btn) => {
+  btn.addEventListener('click', () => i18n.setLang(btn.dataset.langSet));
+});
+
+// Dil değişince dinamik metinler yeniden çizilir (statik metinleri i18n.js çevirir)
+document.addEventListener('langchange', () => {
+  updateFormTexts();
+  renderAll();
+});
+
+i18n.applyStatic();
+updateFormTexts();
+showTab('kayitlar');
 
 if (sessionStorage.getItem('token')) {
   loadProfile();

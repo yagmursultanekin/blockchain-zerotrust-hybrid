@@ -4,23 +4,66 @@ const kritikMsg = document.getElementById('kritik-msg');
 const kritikBody = document.getElementById('kritik-body');
 const kritikEmpty = document.getElementById('kritik-empty');
 
-// Denetim izi etiketleri (app.js'teki tablolara yeni olaylar eklenir)
-Object.assign(EVENT_LABELS, {
-  KRITIK_TALEP_ACILDI: 'Kritik talep açıldı',
-  KRITIK_ONAY_VERILDI: 'Yönetici onayı verildi',
-  KRITIK_TALEP_ONAYLANDI: '3/4 onay tamamlandı'
+// Bu bölümün çevirileri (i18n.js aynı sözlük nesnesini kullandığı için burada eklemek yeterli)
+Object.assign(window.I18N_DICT.tr, {
+  'event.KRITIK_TALEP_ACILDI': 'Kritik talep açıldı',
+  'event.KRITIK_ONAY_VERILDI': 'Yönetici onayı verildi',
+  'event.KRITIK_TALEP_ONAYLANDI': '3/4 onay tamamlandı',
+
+  'kritik.bulkDelete': 'Toplu silme',
+  'kritik.status.Bekliyor': 'Onay bekliyor',
+  'kritik.status.Onaylandi': 'Onaylandı',
+  'kritik.status.Uygulandi': 'Uygulandı',
+  'kritik.paramBroken': 'Parametre bütünlüğü bozulmuş',
+  'kritik.paramBrokenTitle': 'SQL’deki talep parametresi zincirdeki mühürle uyuşmuyor; onay engellendi.',
+  'kritik.approve': 'Onayla',
+  'kritik.approvedByMe': 'Onayınız alındı',
+  'kritik.loadFailed': 'Talepler okunamadı.',
+  'kritik.approving': 'Onay zincire gönderiliyor...',
+  'kritik.approveDone': 'Onayınız zincire işlendi ({n}/{m}).',
+  'kritik.approveFail': 'Onay verilemedi.',
+  'kritik.opening': 'Talep zincirde açılıyor...',
+  'kritik.opened': 'Talep açıldı: {n} kayıt etkilenecek. Üç yönetici onaylayana kadar hiçbir kayıt silinmez.',
+  'kritik.openFail': 'Talep açılamadı.'
 });
+
+Object.assign(window.I18N_DICT.en, {
+  'event.KRITIK_TALEP_ACILDI': 'Critical request opened',
+  'event.KRITIK_ONAY_VERILDI': 'Administrator approval given',
+  'event.KRITIK_TALEP_ONAYLANDI': '3-of-4 approval completed',
+
+  'kritik.bulkDelete': 'Bulk deletion',
+  'kritik.status.Bekliyor': 'Awaiting approval',
+  'kritik.status.Onaylandi': 'Approved',
+  'kritik.status.Uygulandi': 'Executed',
+  'kritik.paramBroken': 'Parameter integrity broken',
+  'kritik.paramBrokenTitle': 'The request parameter in SQL does not match the seal on the chain; approval is blocked.',
+  'kritik.approve': 'Approve',
+  'kritik.approvedByMe': 'Your approval was received',
+  'kritik.loadFailed': 'Requests could not be read.',
+  'kritik.approving': 'Sending approval to the chain...',
+  'kritik.approveDone': 'Your approval was recorded on the chain ({n}/{m}).',
+  'kritik.approveFail': 'Approval could not be given.',
+  'kritik.opening': 'Opening the request on the chain...',
+  'kritik.opened': 'Request opened: {n} record(s) will be affected. No record is deleted until three administrators approve.',
+  'kritik.openFail': 'The request could not be opened.'
+});
+
+// Denetim izi rozet renkleri (app.js'teki tabloya yeni olaylar eklenir)
 Object.assign(EVENT_CLASSES, {
   KRITIK_TALEP_ACILDI: 'status pending',
   KRITIK_ONAY_VERILDI: 'status ok',
   KRITIK_TALEP_ONAYLANDI: 'status ok'
 });
 
-const TALEP_DURUM = {
-  Bekliyor: { text: 'Onay bekliyor', cls: 'status pending' },
-  Onaylandi: { text: 'Onaylandı', cls: 'status ok' },
-  Uygulandi: { text: 'Uygulandı', cls: 'status ok' }
+const TALEP_DURUM_CLASS = {
+  Bekliyor: 'status pending',
+  Onaylandi: 'status ok',
+  Uygulandi: 'status ok'
 };
+
+// Dil değişince tabloyu yeniden çizebilmek için son liste burada tutulur
+let kritikItems = [];
 
 function approversCell(t) {
   const td = document.createElement('td');
@@ -41,12 +84,12 @@ function talepStatusCell(t) {
   const badge = document.createElement('span');
   if (!t.parametreSaglam) {
     badge.className = 'status bad';
-    badge.textContent = 'Parametre bütünlüğü bozulmuş';
-    badge.title = 'SQL’deki talep parametresi zincirdeki mühürle uyuşmuyor; onay engellendi.';
+    badge.textContent = i18n.t('kritik.paramBroken');
+    badge.title = i18n.t('kritik.paramBrokenTitle');
   } else {
-    const d = TALEP_DURUM[t.durum] || TALEP_DURUM.Bekliyor;
-    badge.className = d.cls;
-    badge.textContent = d.text;
+    const durum = TALEP_DURUM_CLASS[t.durum] ? t.durum : 'Bekliyor';
+    badge.className = TALEP_DURUM_CLASS[durum];
+    badge.textContent = i18n.t('kritik.status.' + durum);
   }
   td.append(badge);
   return td;
@@ -58,11 +101,11 @@ function talepActionCell(t) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'small';
-    btn.textContent = 'Onayla';
+    btn.textContent = i18n.t('kritik.approve');
     btn.addEventListener('click', () => approveTalep(t));
     td.append(btn);
   } else if (t.benOnayladim && t.durum === 'Bekliyor') {
-    td.textContent = 'Onayınız alındı';
+    td.textContent = i18n.t('kritik.approvedByMe');
   }
   return td;
 }
@@ -74,7 +117,7 @@ function renderTalepler(items) {
   for (const t of items) {
     const tr = document.createElement('tr');
     tr.append(
-      cell('#' + t.zincirTalepNo + ' Toplu silme'),
+      cell('#' + t.zincirTalepNo + ' ' + i18n.t('kritik.bulkDelete')),
       cell(t.departman),
       cell(String(t.etkilenenKayit), 'num'),
       cell(t.olusturan),
@@ -96,23 +139,26 @@ async function loadKritik() {
   const res = await api('/api/kritik-islemler');
   if (res.status === 503) {
     const body = await res.json().catch(() => ({}));
-    setMessage(kritikMsg, body.mesaj || 'Talepler okunamadı.', 'error');
+    setMessage(kritikMsg, serverMessage(body, 'kritik.loadFailed'), 'error');
     return;
   }
   if (!res.ok) return;
 
-  renderTalepler(await res.json());
+  kritikItems = await res.json();
+  renderTalepler(kritikItems);
 }
 
 async function approveTalep(t) {
-  setMessage(kritikMsg, 'Onay zincire gönderiliyor...', '');
+  setMessage(kritikMsg, i18n.t('kritik.approving'), '');
   const res = await api('/api/kritik-islemler/' + t.id + '/onayla', { method: 'POST' });
   const body = await res.json().catch(() => ({}));
 
   if (res.ok) {
-    setMessage(kritikMsg, 'Onayınız zincire işlendi (' + body.onaySayisi + '/' + body.gerekenOnay + ').', 'ok');
+    setMessage(kritikMsg,
+      i18n.t('kritik.approveDone', { n: body.onaySayisi, m: body.gerekenOnay }),
+      'ok');
   } else if (res.status !== 401) {
-    setMessage(kritikMsg, body.mesaj || 'Onay verilemedi.', 'error');
+    setMessage(kritikMsg, serverMessage(body, 'kritik.approveFail'), 'error');
   }
   await loadKritik();
   await loadAudit();
@@ -120,7 +166,7 @@ async function approveTalep(t) {
 
 kritikForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  setMessage(kritikMsg, 'Talep zincirde açılıyor...', '');
+  setMessage(kritikMsg, i18n.t('kritik.opening'), '');
 
   const res = await api('/api/kritik-islemler/toplu-silme', {
     method: 'POST',
@@ -130,14 +176,17 @@ kritikForm.addEventListener('submit', async (e) => {
 
   if (res.status === 201) {
     kritikForm.reset();
-    setMessage(kritikMsg,
-      'Talep açıldı: ' + body.etkilenenKayit + ' kayıt etkilenecek. Üç yönetici onaylayana kadar hiçbir kayıt silinmez.',
-      'ok');
+    setMessage(kritikMsg, i18n.t('kritik.opened', { n: body.etkilenenKayit }), 'ok');
   } else if (res.status !== 401) {
-    setMessage(kritikMsg, body.mesaj || 'Talep açılamadı.', 'error');
+    setMessage(kritikMsg, serverMessage(body, 'kritik.openFail'), 'error');
   }
   await loadKritik();
   await loadAudit();
+});
+
+// Dil değişince talep tablosu yeniden çizilir
+document.addEventListener('langchange', () => {
+  renderTalepler(kritikItems);
 });
 
 // Giris yapildiginda kart hemen dolsun

@@ -34,12 +34,21 @@ public class KayitlarController : ControllerBase
         _logger = logger;
     }
 
-    // UC03 + UC04: kayitlari sorgular; her kayit zincire karsi dogrulanir (FR03, FR04)
+    // UC03 + UC04: kayitlari sorgular; her kayit zincire karsi dogrulanir (FR03, FR04).
+    // Yonetici hepsini, standart kullanici YALNIZCA kendi kaydini gorur (filtre sunucuda uygulanir).
     [HttpGet]
     public async Task<ActionResult<List<KayitDto>>> List()
     {
-        var kayitlar = await _db.Kayitlar
-            .AsNoTracking()
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return Unauthorized();
+
+        IQueryable<KurumsalKayit> sorgu = _db.Kayitlar.AsNoTracking();
+        if (!User.IsInRole(Roles.SistemYoneticisi))
+        {
+            sorgu = sorgu.Where(k => k.UserId == userId);
+        }
+
+        var kayitlar = await sorgu
             .OrderByDescending(k => k.GuncellemeTarihiUtc)
             .ToListAsync();
 
@@ -65,8 +74,9 @@ public class KayitlarController : ControllerBase
         return Ok(kayitlar.Select((k, i) => ToDto(k, durumlar[i])).ToList());
     }
 
-    // UC01 + UC02: veri girisi, hash uretimi ve zincire muhurleme
+    // UC01 + UC02: eski tip kurumsal kayit girisi (calisan kayitlari talep ile olusur). Yalnizca yonetici.
     [HttpPost]
+    [Authorize(Roles = Roles.SistemYoneticisi)]
     public async Task<ActionResult<KayitDto>> Create(KayitRequest request)
     {
         var kayit = new KurumsalKayit
@@ -114,14 +124,24 @@ public class KayitlarController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ToDto(kayit, Durumlar.Dogrulandi));
     }
 
-    // UC01: mevcut kaydi gunceller; yeni surum yeniden hash'lenip zincire muhurlenir
+    // UC01: eski tip kaydi gunceller. Calisana bagli kayitlar (maas) yalnizca 3 onayli talep ile degisir.
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.SistemYoneticisi)]
     public async Task<ActionResult<KayitDto>> Update(Guid id, KayitGuncelleRequest request)
     {
         var kayit = await _db.Kayitlar.FirstOrDefaultAsync(k => k.Id == id);
         if (kayit is null)
         {
             return NotFound(new { mesaj = "Kayıt bulunamadı." });
+        }
+
+        if (kayit.UserId is not null)
+        {
+            return Conflict(new
+            {
+                mesaj = "Çalışan kayıtları yalnızca 3 onaylı talep ile değiştirilir.",
+                kod = "TALEP_GEREKLI"
+            });
         }
 
         // Zero Trust: guncellemeden once mevcut kaydin butunlugu dogrulanir

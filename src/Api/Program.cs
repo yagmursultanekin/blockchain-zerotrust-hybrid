@@ -88,6 +88,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<EmailPolicy>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 

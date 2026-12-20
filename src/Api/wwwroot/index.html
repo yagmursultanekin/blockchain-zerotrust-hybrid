@@ -8,33 +8,38 @@
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="durum.css">
+  <link rel="stylesheet" href="sekmeler.css">
 </head>
 <body>
   <main>
 
     <section id="login-view" class="login">
       <div class="hero">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang-set="tr" aria-pressed="true">TR</button>
+          <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
+        </div>
         <img class="logo" src="logo.svg" alt="" width="88" height="88">
         <h1 class="brand">NebulaSeal</h1>
-        <p class="tagline">Veriniz değişirse, zincir bilir.</p>
-        <p class="subtitle">Blokzincir destekli veri bütünlüğü ve çoklu imza ile Zero Trust ilkelerine dayalı kurumsal veri koruma.</p>
+        <p class="tagline" data-i18n="login.tagline">Veriniz değişirse, zincir bilir.</p>
+        <p class="subtitle" data-i18n="login.subtitle">Blokzincir destekli veri bütünlüğü ve çoklu imza ile Zero Trust ilkelerine dayalı kurumsal veri koruma.</p>
         <ul class="chips">
-          <li>Blokzincir mühürü</li>
-          <li>Zero Trust doğrulama</li>
-          <li>3/4 çoklu imza</li>
+          <li data-i18n="login.chip1">Blokzincir mühürü</li>
+          <li data-i18n="login.chip2">Zero Trust doğrulama</li>
+          <li data-i18n="login.chip3">3/4 çoklu imza</li>
         </ul>
       </div>
 
       <div class="card glass narrow">
-        <h2>Giriş</h2>
+        <h2 data-i18n="login.title">Giriş</h2>
         <form id="login-form" autocomplete="off">
-          <label for="email">E-posta
+          <label for="email"><span data-i18n="login.email">E-posta</span>
             <input id="email" name="email" type="email" required>
           </label>
-          <label for="password">Parola
+          <label for="password"><span data-i18n="login.password">Parola</span>
             <input id="password" name="password" type="password" required>
           </label>
-          <button type="submit">Giriş Yap</button>
+          <button type="submit" data-i18n="login.submit">Giriş Yap</button>
           <p id="error" class="msg error" role="alert"></p>
         </form>
       </div>
@@ -49,106 +54,184 @@
         <div class="topbar-user">
           <strong id="who"></strong>
           <span id="roles" class="badge"></span>
-          <button id="logout" type="button" class="secondary">Çıkış</button>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" data-lang-set="tr" aria-pressed="true">TR</button>
+            <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
+          </div>
+          <button id="logout" type="button" class="secondary" data-i18n="logout">Çıkış</button>
         </div>
       </header>
 
       <div id="alarm" class="alarm" role="alert" hidden></div>
 
-      <section class="card glass">
-        <h2 id="form-title">Yeni Kayıt</h2>
-        <form id="record-form" autocomplete="off">
-          <div class="grid">
-            <label for="ad">Ad
-              <input id="ad" name="ad" maxlength="200" required>
-            </label>
-            <label for="departman">Departman
-              <input id="departman" name="departman" maxlength="100" required>
-            </label>
-            <label for="tutar">Tutar (₺)
-              <input id="tutar" name="tutar" type="number" min="0" step="0.01" required>
-            </label>
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="kayitlar" aria-selected="true" data-i18n="tab.records">Kayıtlar</button>
+        <button type="button" role="tab" data-tab="profil" aria-selected="false" data-i18n="tab.profile">Profilim</button>
+        <button type="button" role="tab" data-tab="talep" aria-selected="false" data-admin-only data-i18n="tab.requests" hidden>Talep Aç</button>
+        <button type="button" role="tab" data-tab="denetim" aria-selected="false" data-admin-only data-i18n="tab.audit" hidden>Denetim İzi</button>
+      </nav>
+
+      <!-- SEKME 1: Kayıtlar -->
+      <div id="panel-kayitlar" class="tab-panel" role="tabpanel">
+        <section class="card glass">
+          <h2 id="form-title">Yeni Kayıt</h2>
+          <form id="record-form" autocomplete="off">
+            <div class="grid">
+              <label for="ad"><span data-i18n="rec.name">Ad</span>
+                <input id="ad" name="ad" maxlength="200" required>
+              </label>
+              <label for="departman"><span data-i18n="rec.dept">Departman</span>
+                <input id="departman" name="departman" maxlength="100" required>
+              </label>
+              <label for="tutar"><span data-i18n="rec.amount">Tutar (₺)</span>
+                <input id="tutar" name="tutar" type="number" min="0" step="0.01" required>
+              </label>
+            </div>
+            <div class="actions">
+              <button id="submit-btn" type="submit">Kaydet</button>
+              <button id="cancel-btn" type="button" class="secondary" data-i18n="rec.cancel" hidden>Vazgeç</button>
+            </div>
+            <p id="record-msg" class="msg" role="status"></p>
+          </form>
+        </section>
+
+        <section class="card glass">
+          <h2 data-i18n="records.title">Kayıtlar</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="records.colName">Ad</th>
+                  <th scope="col" data-i18n="records.colDept">Departman</th>
+                  <th scope="col" class="num" data-i18n="records.colAmount">Tutar</th>
+                  <th scope="col" class="num" data-i18n="records.colVersion">Sürüm</th>
+                  <th scope="col" data-i18n="records.colUpdated">Son Güncelleme</th>
+                  <th scope="col" data-i18n="records.colStatus">Durum</th>
+                  <th scope="col" data-i18n="records.colAction">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="records-body"></tbody>
+            </table>
           </div>
-          <div class="actions">
-            <button id="submit-btn" type="submit">Kaydet</button>
-            <button id="cancel-btn" type="button" class="secondary" hidden>Vazgeç</button>
+          <p id="empty" class="muted" data-i18n="records.empty" hidden>Henüz kayıt yok. Yukarıdaki formdan ilk kaydı ekleyin.</p>
+          <p id="verify-info" class="muted verify-info"></p>
+        </section>
+      </div>
+
+      <!-- SEKME 2: Profilim -->
+      <div id="panel-profil" class="tab-panel" role="tabpanel" hidden>
+        <section id="profile-card" class="card glass">
+          <h2 data-i18n="profile.detailsTitle">Hesap Bilgileri</h2>
+          <form id="profile-form" autocomplete="off">
+            <div class="grid">
+              <label for="p-ad"><span data-i18n="profile.firstName">Ad</span>
+                <input id="p-ad" name="ad" maxlength="100" required>
+              </label>
+              <label for="p-soyad"><span data-i18n="profile.lastName">Soyad</span>
+                <input id="p-soyad" name="soyad" maxlength="100" required>
+              </label>
+              <label for="p-email"><span data-i18n="profile.email">E-posta</span>
+                <input id="p-email" name="email" type="email" maxlength="256" required>
+              </label>
+              <label for="p-maas"><span data-i18n="profile.salary">Maaş (salt okunur)</span>
+                <input id="p-maas" name="maas" type="text" readonly tabindex="-1">
+              </label>
+            </div>
+            <div id="p-pass-wrap" hidden>
+              <label for="p-pass"><span data-i18n="profile.currentPassword">Mevcut parola (e-postayı değiştirmek için)</span>
+                <input id="p-pass" name="mevcutParola" type="password" autocomplete="current-password">
+              </label>
+            </div>
+            <p id="p-hint" class="muted"></p>
+            <div class="actions">
+              <button type="submit" data-i18n="profile.save">Bilgilerimi Kaydet</button>
+            </div>
+            <p id="profile-msg" class="msg" role="status"></p>
+          </form>
+        </section>
+
+        <section id="password-card" class="card glass">
+          <h2 data-i18n="password.title">Parolayı Değiştir</h2>
+          <form id="password-form" autocomplete="off">
+            <div class="grid">
+              <label for="pw-current"><span data-i18n="password.current">Mevcut parola</span>
+                <input id="pw-current" name="mevcutParola" type="password" autocomplete="current-password" maxlength="128" required>
+              </label>
+              <label for="pw-new"><span data-i18n="password.new">Yeni parola</span>
+                <input id="pw-new" name="yeniParola" type="password" autocomplete="new-password" maxlength="128" required>
+              </label>
+              <label for="pw-repeat"><span data-i18n="password.repeat">Yeni parola (tekrar)</span>
+                <input id="pw-repeat" name="yeniParolaTekrar" type="password" autocomplete="new-password" maxlength="128" required>
+              </label>
+            </div>
+            <p class="muted" data-i18n="password.hint">En az 12 karakter; büyük harf, küçük harf, rakam ve sembol içermelidir.</p>
+            <div class="actions">
+              <button type="submit" data-i18n="password.submit">Parolayı Değiştir</button>
+            </div>
+            <p id="password-msg" class="msg" role="status"></p>
+          </form>
+        </section>
+      </div>
+
+      <!-- SEKME 3: Talep Aç (yöneticiler) -->
+      <div id="panel-talep" class="tab-panel" role="tabpanel" hidden>
+        <section id="kritik-card" class="card glass" hidden>
+          <h2 data-i18n="kritik.title">Kritik İşlemler (3/4 çoklu imza)</h2>
+          <p class="muted" data-i18n="kritik.desc">Toplu silme gibi kritik işlemler doğrudan yapılmaz. Dört yöneticiden en az üçü zincir üzerinde onay vermeden hiçbir kayıt silinmez.</p>
+          <form id="kritik-form" class="inline-form" autocomplete="off">
+            <label for="kritik-departman"><span data-i18n="kritik.dept">Silinecek departman</span>
+              <input id="kritik-departman" name="departman" maxlength="100" required>
+            </label>
+            <button type="submit" data-i18n="kritik.open">Toplu Silme Talebi Aç</button>
+          </form>
+          <p id="kritik-msg" class="msg" role="status"></p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="kritik.colRequest">Talep</th>
+                  <th scope="col" data-i18n="kritik.colDept">Departman</th>
+                  <th scope="col" class="num" data-i18n="kritik.colAffected">Etkilenen</th>
+                  <th scope="col" data-i18n="kritik.colOpener">Açan</th>
+                  <th scope="col" data-i18n="kritik.colApprovals">Onaylar</th>
+                  <th scope="col" data-i18n="kritik.colStatus">Durum</th>
+                  <th scope="col" data-i18n="kritik.colAction">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="kritik-body"></tbody>
+            </table>
           </div>
-          <p id="record-msg" class="msg" role="status"></p>
-        </form>
-      </section>
+          <p id="kritik-empty" class="muted" data-i18n="kritik.empty" hidden>Henüz kritik işlem talebi yok.</p>
+        </section>
+      </div>
 
-      <section class="card glass">
-        <h2>Kayıtlar</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Ad</th>
-                <th scope="col">Departman</th>
-                <th scope="col" class="num">Tutar</th>
-                <th scope="col" class="num">Sürüm</th>
-                <th scope="col">Son Güncelleme</th>
-                <th scope="col">Durum</th>
-                <th scope="col">İşlem</th>
-              </tr>
-            </thead>
-            <tbody id="records-body"></tbody>
-          </table>
-        </div>
-        <p id="empty" class="muted" hidden>Henüz kayıt yok. Yukarıdaki formdan ilk kaydı ekleyin.</p>
-        <p id="verify-info" class="muted verify-info"></p>
-      </section>
-
-      <section id="kritik-card" class="card glass" hidden>
-        <h2>Kritik İşlemler (3/4 çoklu imza)</h2>
-        <p class="muted">Toplu silme gibi kritik işlemler doğrudan yapılmaz. Dört yöneticiden en az üçü zincir üzerinde onay vermeden hiçbir kayıt silinmez.</p>
-        <form id="kritik-form" class="inline-form" autocomplete="off">
-          <label for="kritik-departman">Silinecek departman
-            <input id="kritik-departman" name="departman" maxlength="100" required>
-          </label>
-          <button type="submit">Toplu Silme Talebi Aç</button>
-        </form>
-        <p id="kritik-msg" class="msg" role="status"></p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Talep</th>
-                <th scope="col">Departman</th>
-                <th scope="col" class="num">Etkilenen</th>
-                <th scope="col">Açan</th>
-                <th scope="col">Onaylar</th>
-                <th scope="col">Durum</th>
-                <th scope="col">İşlem</th>
-              </tr>
-            </thead>
-            <tbody id="kritik-body"></tbody>
-          </table>
-        </div>
-        <p id="kritik-empty" class="muted" hidden>Henüz kritik işlem talebi yok.</p>
-      </section>
-
-      <section id="audit-card" class="card glass" hidden>
-        <h2>Denetim İzi</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Zaman</th>
-                <th scope="col">Olay</th>
-                <th scope="col">Kullanıcı</th>
-                <th scope="col">Ayrıntı</th>
-              </tr>
-            </thead>
-            <tbody id="audit-body"></tbody>
-          </table>
-        </div>
-        <p id="audit-empty" class="muted" hidden>Henüz denetim kaydı yok.</p>
-      </section>
+      <!-- SEKME 4: Denetim İzi (yöneticiler) -->
+      <div id="panel-denetim" class="tab-panel" role="tabpanel" hidden>
+        <section id="audit-card" class="card glass" hidden>
+          <h2 data-i18n="audit.title">Denetim İzi</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="audit.colTime">Zaman</th>
+                  <th scope="col" data-i18n="audit.colEvent">Olay</th>
+                  <th scope="col" data-i18n="audit.colUser">Kullanıcı</th>
+                  <th scope="col" data-i18n="audit.colDetail">Ayrıntı</th>
+                </tr>
+              </thead>
+              <tbody id="audit-body"></tbody>
+            </table>
+          </div>
+          <p id="audit-empty" class="muted" data-i18n="audit.empty" hidden>Henüz denetim kaydı yok.</p>
+        </section>
+      </div>
     </div>
 
-    <footer class="footer">NebulaSeal · Lisans tezi prototipi · Yerel test ağı</footer>
+    <footer class="footer" data-i18n="footer">NebulaSeal · Lisans tezi prototipi · Yerel test ağı</footer>
   </main>
+  <script src="i18n/tr.js"></script>
+  <script src="i18n/en.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="kritik.js"></script>
 </body>
