@@ -5,25 +5,20 @@ const errorBox = document.getElementById('error');
 const whoEl = document.getElementById('who');
 const rolesEl = document.getElementById('roles');
 const logoutBtn = document.getElementById('logout');
-const recordForm = document.getElementById('record-form');
-const formTitle = document.getElementById('form-title');
-const submitBtn = document.getElementById('submit-btn');
-const cancelBtn = document.getElementById('cancel-btn');
-const recordMsg = document.getElementById('record-msg');
-const recordsBody = document.getElementById('records-body');
-const emptyEl = document.getElementById('empty');
-const alarmEl = document.getElementById('alarm');
-const verifyInfo = document.getElementById('verify-info');
-const auditCard = document.getElementById('audit-card');
 const auditBody = document.getElementById('audit-body');
 const auditEmpty = document.getElementById('audit-empty');
+const mineBody = document.getElementById('mine-body');
+
+// Çalışanın güvenlik uyarısı
+const bannerEl = document.getElementById('security-banner');
+const bannerClose = document.getElementById('banner-close');
+const bannerGo = document.getElementById('banner-go');
 
 // Profil kartı
 const profForm = document.getElementById('profile-form');
 const profAd = document.getElementById('p-ad');
 const profSoyad = document.getElementById('p-soyad');
 const profEmail = document.getElementById('p-email');
-const profMaas = document.getElementById('p-maas');
 const profPass = document.getElementById('p-pass');
 const profPassWrap = document.getElementById('p-pass-wrap');
 const profHint = document.getElementById('p-hint');
@@ -36,7 +31,7 @@ const pwNew = document.getElementById('pw-new');
 const pwRepeat = document.getElementById('pw-repeat');
 const pwMsg = document.getElementById('password-msg');
 
-// Para birimi seçili dile göre biçimlenir (kritik.js de aynı nesneyi kullanabilir)
+// Para birimi seçili dile göre biçimlenir (diğer dosyalar da kullanır)
 const money = {
   format: (value) =>
     new Intl.NumberFormat(i18n.locale(), { style: 'currency', currency: 'TRY' }).format(value)
@@ -47,24 +42,24 @@ const EVENT_CLASSES = {
   KAYIT_GUNCELLENDI: 'status ok',
   MANIPULASYON_ALARMI: 'status bad',
   BUTUNLUK_YENIDEN_SAGLANDI: 'status pending',
+  KRITIK_TALEP_ACILDI: 'status pending',
+  KRITIK_ONAY_VERILDI: 'status ok',
+  KRITIK_TALEP_ONAYLANDI: 'status ok',
+  KRITIK_TALEP_UYGULANDI: 'status ok',
   KRITIK_PARAMETRE_ALARMI: 'status bad',
   KAYIT_SILINMIS: 'status bad'
 };
 const REFRESH_MS = 15000;
-const ADMIN_TABS = ['talep', 'denetim'];
 
 let isAdmin = false;
 let refreshTimer = null;
-let editing = null;
-let activeTab = 'kayitlar';
+let activeTab = 'kayitlarim';
 
 // Dil değişince yeniden çizebilmek için son veriler burada tutulur
 const uiState = {
   email: '',
   roles: [],
-  records: [],
-  verifyMs: null,
-  unavailable: false,
+  mine: { status: 'empty', record: null },
   audit: [],
   profile: null
 };
@@ -77,18 +72,6 @@ function show(isLoggedIn) {
 function setMessage(el, text, kind) {
   el.textContent = text;
   el.className = kind ? 'msg ' + kind : 'msg';
-}
-
-// Sekme değiştirme: yalnızca seçilen panel görünür. Yönetici sekmeleri yöneticiye açık.
-function showTab(name) {
-  if (ADMIN_TABS.includes(name) && !isAdmin) name = 'kayitlar';
-  activeTab = name;
-  document.querySelectorAll('[data-tab]').forEach((btn) => {
-    btn.setAttribute('aria-selected', String(btn.dataset.tab === name));
-  });
-  document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.hidden = panel.id !== 'panel-' + name;
-  });
 }
 
 // Sunucu mesajı yalnızca Türkçe; İngilizce modda istemci metni kullanılır
@@ -109,10 +92,27 @@ function eventLabel(code) {
   return text === key ? code : text;
 }
 
+function defaultTab() {
+  return isAdmin ? 'talep' : 'kayitlarim';
+}
+
+// Sekme değiştirme: yalnızca seçilen panel görünür. Rolüne ait olmayan sekme açılmaz.
+function showTab(name) {
+  const btn = document.querySelector('[data-tab="' + name + '"]');
+  if (!btn || btn.hidden) name = defaultTab();
+  activeTab = name;
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.hidden = panel.id !== 'panel-' + name;
+  });
+}
+
 function startAutoRefresh() {
   stopAutoRefresh();
   refreshTimer = setInterval(async () => {
-    await loadRecords();
+    await loadMine();
     await loadAudit();
   }, REFRESH_MS);
 }
@@ -124,48 +124,26 @@ function stopAutoRefresh() {
   }
 }
 
-function updateFormTexts() {
-  if (editing) {
-    formTitle.textContent = i18n.t('rec.editTitle', { v: editing.surum });
-    submitBtn.textContent = i18n.t('rec.update');
-  } else {
-    formTitle.textContent = i18n.t('rec.newTitle');
-    submitBtn.textContent = i18n.t('rec.save');
-  }
-}
-
-function startEdit(k) {
-  showTab('kayitlar');
-  editing = { id: k.id, surum: k.surum };
-  recordForm.ad.value = k.ad;
-  recordForm.departman.value = k.departman;
-  recordForm.tutar.value = k.tutar;
-  updateFormTexts();
-  cancelBtn.hidden = false;
-  setMessage(recordMsg, '', '');
-  recordForm.ad.focus();
-  recordForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function stopEdit() {
-  editing = null;
-  recordForm.reset();
-  updateFormTexts();
-  cancelBtn.hidden = true;
-}
-
 function endSession(message, kind = 'error') {
   stopAutoRefresh();
-  stopEdit();
   sessionStorage.removeItem('token');
+  sessionStorage.removeItem('bannerKapali');
+
+  // Başka biri girerse önceki oturumun verisi sayfada kalmasın
   uiState.profile = null;
+  uiState.mine = { status: 'empty', record: null };
+  uiState.audit = [];
+  mineBody.replaceChildren();
+  auditBody.replaceChildren();
   profForm.reset();
   pwForm.reset();
   profPassWrap.hidden = true;
+  bannerEl.hidden = true;
   setMessage(profMsg, '', '');
   setMessage(pwMsg, '', '');
   isAdmin = false;
-  showTab('kayitlar');
+
+  document.dispatchEvent(new CustomEvent('sessionend'));
   show(false);
   if (message) setMessage(errorBox, message, kind);
 }
@@ -188,86 +166,80 @@ function cell(text, className) {
   return td;
 }
 
-function statusCell(k) {
-  const td = document.createElement('td');
-  const badge = document.createElement('span');
-  if (k.durum === 'Dogrulandi') {
+// ---------- Çalışan: Kayıtlarım ----------
+
+function recordItem(label, value) {
+  const div = document.createElement('div');
+  const dt = document.createElement('dt');
+  dt.textContent = label;
+  const dd = document.createElement('dd');
+  if (value instanceof Node) dd.append(value);
+  else dd.textContent = value;
+  div.append(dt, dd);
+  return div;
+}
+
+function renderMine() {
+  mineBody.replaceChildren();
+  const m = uiState.mine;
+
+  if (m.status === 'ok' && m.record) {
+    const k = m.record;
+    const badge = document.createElement('span');
     badge.className = 'status ok';
-    badge.textContent = i18n.t('status.ok');
-    badge.title = i18n.t('status.okTitle', { tx: k.muhurTx || '' });
-  } else if (k.durum === 'Bozulmus') {
-    badge.className = 'status bad';
-    badge.textContent = i18n.t('status.bad');
-    badge.title = i18n.t('status.badTitle');
-  } else {
-    badge.className = 'status pending';
-    badge.textContent = i18n.t('status.pending');
-    badge.title = i18n.t('status.pendingTitle');
-  }
-  td.append(badge);
-  return td;
-}
+    badge.textContent = i18n.t('mine.verified');
+    badge.title = i18n.t('mine.verifiedTitle');
 
-function actionCell(k) {
-  const td = document.createElement('td');
-  // Yalnızca bütünlüğü doğrulanmış kayıtlar düzenlenebilir
-  if (k.durum === 'Dogrulandi') {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'secondary small';
-    btn.textContent = i18n.t('rec.edit');
-    btn.addEventListener('click', () => startEdit(k));
-    td.append(btn);
-  }
-  return td;
-}
-
-function renderRecords(records) {
-  recordsBody.replaceChildren();
-  emptyEl.hidden = records.length > 0;
-
-  for (const k of records) {
-    const tr = document.createElement('tr');
-    if (k.durum === 'Bozulmus') {
-      tr.className = 'tampered';
-      const blocked = cell(i18n.t('rec.blocked'));
-      blocked.colSpan = 3;
-      tr.append(blocked);
-    } else {
-      tr.append(
-        cell(k.ad),
-        cell(k.departman),
-        cell(money.format(k.tutar), 'num')
-      );
-    }
-    tr.append(
-      cell(String(k.surum), 'num'),
-      cell(new Date(k.guncellemeTarihiUtc).toLocaleString(i18n.locale())),
-      statusCell(k),
-      actionCell(k)
+    const grid = document.createElement('dl');
+    grid.className = 'record-grid';
+    grid.append(
+      recordItem(i18n.t('mine.name'), k.ad),
+      recordItem(i18n.t('mine.dept'), k.departman),
+      recordItem(i18n.t('mine.salary'), money.format(k.tutar)),
+      recordItem(i18n.t('mine.updated'), new Date(k.guncellemeTarihiUtc).toLocaleString(i18n.locale())),
+      recordItem(i18n.t('mine.status'), badge)
     );
-    recordsBody.append(tr);
+    mineBody.append(grid);
+    return;
   }
-}
 
-function renderAlarm() {
-  let text = '';
-  if (uiState.unavailable) {
-    text = i18n.t('alarm.unavailable');
+  const p = document.createElement('p');
+  if (m.status === 'secure') {
+    // Çalışanı korkutmamak için teknik ayrıntı gösterilmez
+    p.className = 'security-note';
+    p.setAttribute('role', 'alert');
+    p.textContent = i18n.t('mine.securityProblem');
   } else {
-    const broken = uiState.records.filter((k) => k.durum === 'Bozulmus').length;
-    if (broken > 0) text = i18n.t('alarm.broken', { n: broken });
+    p.className = 'muted';
+    p.textContent = i18n.t(m.status === 'unavailable' ? 'mine.unavailable' : 'mine.empty');
   }
-  alarmEl.textContent = text;
-  alarmEl.hidden = !text;
+  mineBody.append(p);
 }
 
-function renderVerifyInfo() {
-  const visible = !uiState.unavailable && uiState.records.length > 0 && uiState.verifyMs !== null;
-  verifyInfo.textContent = visible
-    ? i18n.t('verify.info', { n: uiState.records.length, ms: uiState.verifyMs })
-    : '';
+async function loadMine() {
+  if (isAdmin) return;
+  const res = await api('/api/kayitlar');
+
+  if (res.status === 503) {
+    uiState.mine = { status: 'unavailable', record: null };
+    renderMine();
+    return;
+  }
+  if (!res.ok) return;
+
+  // Sunucu yalnızca bu çalışanın kaydını döndürür
+  const items = await res.json();
+  if (items.length === 0) {
+    uiState.mine = { status: 'empty', record: null };
+  } else if (items.some((k) => k.durum !== 'Dogrulandi')) {
+    uiState.mine = { status: 'secure', record: null };
+  } else {
+    uiState.mine = { status: 'ok', record: items[0] };
+  }
+  renderMine();
 }
+
+// ---------- Yönetici: Denetim İzi ----------
 
 function renderAudit(items) {
   auditBody.replaceChildren();
@@ -292,9 +264,27 @@ function renderAudit(items) {
   }
 }
 
+async function loadAudit() {
+  if (!isAdmin) return;
+  const res = await api('/api/denetim');
+  if (!res.ok) return;
+
+  uiState.audit = await res.json();
+  renderAudit(uiState.audit);
+}
+
+// ---------- Üst çubuk ve profil ----------
+
 function renderWho() {
   whoEl.textContent = uiState.email;
   rolesEl.textContent = uiState.roles.map(roleName).join(', ');
+}
+
+// Çalışan geçici e-posta ve parolasını değiştirene kadar uyarılır; çarpı ile kapatılabilir
+function renderBanner() {
+  const p = uiState.profile;
+  const closed = sessionStorage.getItem('bannerKapali') === '1';
+  bannerEl.hidden = !(p && p.guvenlikUyarisiGerekli && !closed);
 }
 
 // Profil formunu sunucudan gelen değerlerle doldurur (yazılmakta olan metni ezmemek için yalnızca yüklemede/kayıtta)
@@ -309,56 +299,18 @@ function fillProfileForm() {
   profPassWrap.hidden = true;
 }
 
-// Dile bağlı kısımlar: maaş gösterimi ve ipucu metni
 function renderProfileTexts() {
   const p = uiState.profile;
   if (!p) return;
-  profMaas.value = p.maas === null || p.maas === undefined ? '—' : money.format(p.maas);
-  const hint = i18n.t('profile.salaryHint') +
-    (p.epostaDegistirilebilir ? '' : ' ' + i18n.t('profile.emailLocked'));
-  profHint.textContent = hint;
+  profHint.textContent = i18n.t(p.epostaDegistirilebilir ? 'profile.emailHint' : 'profile.emailLocked');
 }
 
 function renderAll() {
-  renderRecords(uiState.records);
-  renderAlarm();
-  renderVerifyInfo();
+  renderMine();
   renderAudit(uiState.audit);
   renderWho();
   renderProfileTexts();
-}
-
-async function loadRecords() {
-  const res = await api('/api/kayitlar');
-
-  if (res.status === 503) {
-    uiState.records = [];
-    uiState.verifyMs = null;
-    uiState.unavailable = true;
-    renderRecords([]);
-    renderAlarm();
-    renderVerifyInfo();
-    return;
-  }
-  if (!res.ok) return;
-
-  uiState.unavailable = false;
-  uiState.records = await res.json();
-  const ms = res.headers.get('X-Dogrulama-Suresi-Ms');
-  uiState.verifyMs = ms !== null ? ms : null;
-
-  renderRecords(uiState.records);
-  renderAlarm();
-  renderVerifyInfo();
-}
-
-async function loadAudit() {
-  if (!isAdmin) return;
-  const res = await api('/api/denetim');
-  if (!res.ok) return;
-
-  uiState.audit = await res.json();
-  renderAudit(uiState.audit);
+  bannerClose.setAttribute('aria-label', i18n.t('banner.close'));
 }
 
 // Kendi hesabım: sunucu kimliği belirteçten bulur, başka hesap istenemez
@@ -368,6 +320,7 @@ async function loadMyProfile() {
   uiState.profile = await res.json();
   fillProfileForm();
   renderProfileTexts();
+  renderBanner();
 }
 
 async function loadProfile() {
@@ -381,16 +334,16 @@ async function loadProfile() {
   uiState.roles = roles;
   renderWho();
 
-  // Yönetici sekmeleri ve kartları yalnızca yöneticiye görünür
-  document.querySelectorAll('[data-admin-only]').forEach((btn) => {
-    btn.hidden = !isAdmin;
+  // Rolüne ait sekmeler görünür: yönetici (talep, denetim, bildirim, profil), çalışan (kayıtlarım, profil)
+  document.querySelectorAll('[data-for]').forEach((btn) => {
+    btn.hidden = btn.dataset.for !== (isAdmin ? 'admin' : 'standard');
   });
-  auditCard.hidden = !isAdmin;
-  showTab('kayitlar');
+  showTab(defaultTab());
   show(true);
+  document.dispatchEvent(new CustomEvent('sessionstart'));
 
   await loadMyProfile();
-  await loadRecords();
+  await loadMine();
   await loadAudit();
   startAutoRefresh();
 }
@@ -406,9 +359,10 @@ loginForm.addEventListener('submit', async (e) => {
   loginForm.password.value = '';
 
   if (!res.ok) {
-    setMessage(errorBox,
-      res.status === 401 ? i18n.t('err.GIRIS_HATALI') : i18n.t('login.error'),
-      'error');
+    let key = 'login.error';
+    if (res.status === 401) key = 'err.GIRIS_HATALI';
+    else if (res.status === 403) key = 'err.HESAP_PASIF';
+    setMessage(errorBox, i18n.t(key), 'error');
     return;
   }
 
@@ -435,7 +389,6 @@ profForm.addEventListener('submit', async (e) => {
   const emailChanged = emailNow.toLowerCase() !== p.email.toLowerCase();
   setMessage(profMsg, '', '');
 
-  // Maaş, kimlik veya rol gönderilmez; sunucu zaten bunları kabul etmez
   const res = await api('/api/profil', {
     method: 'PUT',
     body: JSON.stringify({
@@ -459,6 +412,7 @@ profForm.addEventListener('submit', async (e) => {
     uiState.profile = body;
     fillProfileForm();
     renderProfileTexts();
+    renderBanner();
     setMessage(profMsg, i18n.t('profile.saved'), 'ok');
     return;
   }
@@ -507,54 +461,14 @@ pwForm.addEventListener('submit', async (e) => {
   setMessage(pwMsg, known ? i18n.t(key) : i18n.t('profile.invalid'), 'error');
 });
 
-recordForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const isEdit = editing !== null;
-  setMessage(recordMsg, i18n.t(isEdit ? 'rec.updatingSealing' : 'rec.sealing'), '');
-
-  const payload = {
-    ad: recordForm.ad.value,
-    departman: recordForm.departman.value,
-    tutar: Number(recordForm.tutar.value)
-  };
-  if (isEdit) payload.surum = editing.surum;
-
-  const res = await api(isEdit ? '/api/kayitlar/' + editing.id : '/api/kayitlar', {
-    method: isEdit ? 'PUT' : 'POST',
-    body: JSON.stringify(payload)
-  });
-
-  if (res.status === 201 || (isEdit && res.status === 200)) {
-    stopEdit();
-    setMessage(recordMsg, i18n.t(isEdit ? 'rec.updated' : 'rec.added'), 'ok');
-    await loadRecords();
-    await loadAudit();
-    return;
-  }
-
-  if (res.status === 401) return;
-
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 400) {
-    setMessage(recordMsg, i18n.t('rec.invalid'), 'error');
-  } else if (res.status === 404) {
-    setMessage(recordMsg, i18n.t('rec.notFound'), 'error');
-  } else if (res.status === 409 || res.status === 503) {
-    setMessage(recordMsg, serverMessage(body, 'rec.conflict'), 'error');
-    await loadRecords();
-  } else if (res.status === 502) {
-    setMessage(recordMsg, serverMessage(body, 'rec.sealFailed'), 'error');
-  } else {
-    setMessage(recordMsg, i18n.t('rec.failed'), 'error');
-  }
-});
-
-cancelBtn.addEventListener('click', () => {
-  stopEdit();
-  setMessage(recordMsg, '', '');
-});
-
 logoutBtn.addEventListener('click', () => endSession(''));
+
+bannerClose.addEventListener('click', () => {
+  sessionStorage.setItem('bannerKapali', '1');
+  renderBanner();
+});
+
+bannerGo.addEventListener('click', () => showTab('profil'));
 
 // Sekme düğmeleri
 document.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -567,14 +481,10 @@ document.querySelectorAll('[data-lang-set]').forEach((btn) => {
 });
 
 // Dil değişince dinamik metinler yeniden çizilir (statik metinleri i18n.js çevirir)
-document.addEventListener('langchange', () => {
-  updateFormTexts();
-  renderAll();
-});
+document.addEventListener('langchange', renderAll);
 
 i18n.applyStatic();
-updateFormTexts();
-showTab('kayitlar');
+bannerClose.setAttribute('aria-label', i18n.t('banner.close'));
 
 if (sessionStorage.getItem('token')) {
   loadProfile();
