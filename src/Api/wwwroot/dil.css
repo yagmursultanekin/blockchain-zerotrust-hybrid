@@ -1,0 +1,12 @@
+/* Giriş sayfasında TR | EN düğmesi sayfanın sol üst köşesinde sabit durur */
+.login-lang {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 20;
+}
+
+/* Giriş yapılınca (uygulama ekranı görününce) bu düğme gizlenir; üst çubuğun kendi düğmesi vardır */
+body:has(#app-view:not([hidden])) .login-lang {
+  display: none;
+}

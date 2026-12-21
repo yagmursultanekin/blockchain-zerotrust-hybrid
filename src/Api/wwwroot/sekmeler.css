@@ -31,7 +31,13 @@
   background: color-mix(in srgb, currentColor 22%, transparent);
 }
 
-.hero .lang-switch { margin-bottom: 1rem; }
+/* Giriş sayfasında TR | EN düğmesi sayfanın sol üst köşesine sabitlenir */
+.hero .lang-switch {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 10;
+}
 
 .tabs {
   display: flex;

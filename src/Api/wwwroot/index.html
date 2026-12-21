@@ -9,16 +9,19 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="durum.css">
   <link rel="stylesheet" href="sekmeler.css">
+  <link rel="stylesheet" href="dil.css">
 </head>
 <body>
+  <!-- Giriş sayfası dil düğmesi: sol üst köşe -->
+  <div class="lang-switch login-lang" role="group" aria-label="Language">
+    <button type="button" data-lang-set="tr" aria-pressed="true">TR</button>
+    <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
+  </div>
+
   <main>
 
     <section id="login-view" class="login">
       <div class="hero">
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button type="button" data-lang-set="tr" aria-pressed="true">TR</button>
-          <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
-        </div>
         <img class="logo" src="logo.svg" alt="" width="88" height="88">
         <h1 class="brand">NebulaSeal</h1>
         <p class="tagline" data-i18n="login.tagline">Veriniz değişirse, zincir bilir.</p>
@@ -32,7 +35,7 @@
 
       <div class="card glass narrow">
         <h2 data-i18n="login.title">Giriş</h2>
-        <form id="login-form" autocomplete="off">
+        <form id="login-form" method="post" autocomplete="off">
           <label for="email"><span data-i18n="login.email">E-posta</span>
             <input id="email" name="email" type="email" required>
           </label>
